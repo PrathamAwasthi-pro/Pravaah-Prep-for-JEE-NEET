@@ -424,6 +424,172 @@ Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, �
   }
 });
 
+const MockGenerateSchema = z.object({
+  exam: z.enum(['JEE', 'NEET']),
+  subjectScope: z.enum(['All', 'Physics', 'Chemistry', 'Mathematics', 'Biology']),
+  count: z.number().int().min(3).max(15),
+  difficulty: z.enum(['Foundation', 'Moderate', 'Exam Level']),
+});
+
+app.post('/api/mock/generate', async (req, res) => {
+  const parsed = MockGenerateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid mock test request parameters.' });
+    return;
+  }
+
+  const { exam, subjectScope, count, difficulty } = parsed.data;
+  const subjectsList =
+    subjectScope === 'All'
+      ? exam === 'JEE'
+        ? 'Physics, Chemistry, Mathematics (balanced evenly)'
+        : 'Physics, Chemistry, Biology (balanced evenly)'
+      : subjectScope;
+
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction:
+        'You are an official JEE/NEET mock test setter. Generate original, accurate, single-choice MCQs with verified answers. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs.',
+      input: `Generate exactly ${count} original ${exam} MCQ questions.\nSubjects: ${subjectsList}\nDifficulty: ${difficulty}\nEach question must have 4 distinct options (without A/B/C/D prefixes), zero-based correctIndex (0–3), a specific chapter topic label, and a concise step-by-step explanation.`,
+      store: false,
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              subject: { type: 'string', enum: ['Physics', 'Chemistry', 'Mathematics', 'Biology'] },
+              topic: { type: 'string' },
+              question: { type: 'string' },
+              options: { type: 'array', items: { type: 'string' } },
+              correctIndex: { type: 'integer' },
+              explanation: { type: 'string' },
+            },
+            required: ['subject', 'topic', 'question', 'options', 'correctIndex', 'explanation'],
+          },
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim();
+    if (!rawText) {
+      res.status(502).json({ error: 'Received empty mock test from Gemini API.' });
+      return;
+    }
+
+    const items = JSON.parse(rawText);
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(502).json({ error: 'Generated mock test was empty.' });
+      return;
+    }
+
+    const questions = items.slice(0, count).map((q) => {
+      const subj = ['Physics', 'Chemistry', 'Mathematics', 'Biology'].includes(q.subject)
+        ? q.subject
+        : subjectScope === 'All'
+        ? 'Physics'
+        : subjectScope;
+      const opts = Array.isArray(q.options) ? q.options.slice(0, 4).map((o: unknown) => String(o).slice(0, 300)) : [];
+      while (opts.length < 4) opts.push('None of these');
+      return {
+        exam,
+        subject: subj,
+        topic: String(q.topic || 'Mixed Revision').slice(0, 100),
+        difficulty,
+        question: String(q.question || '').slice(0, 1000),
+        options: opts,
+        correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+        explanation: String(q.explanation || '').slice(0, 1500),
+      };
+    });
+
+    res.json({ questions });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const FormulaGenerateSchema = z.object({
+  exam: z.enum(['JEE', 'NEET', 'Both']),
+  subject: z.enum(['Physics', 'Chemistry', 'Mathematics', 'Biology']),
+  topic: z.string().min(1).max(100),
+});
+
+app.post('/api/formulas/generate', async (req, res) => {
+  const parsed = FormulaGenerateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid formula sheet request.' });
+    return;
+  }
+
+  const { exam, subject, topic } = parsed.data;
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction:
+        'You create concise, ultra-high-yield JEE & NEET formula and rapid-revision sheets. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs.',
+      input: `Create a compact rapid-revision formula/concept sheet for ${exam} ${subject} — chapter: ${topic}. Provide a 1-sentence summary and 5 to 7 must-know formulas, rules, or NCERT mnemonics.`,
+      store: false,
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            summary: { type: 'string' },
+            entries: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  formula: { type: 'string' },
+                  note: { type: 'string' },
+                },
+                required: ['label', 'formula', 'note'],
+              },
+            },
+          },
+          required: ['summary', 'entries'],
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim();
+    if (!rawText) {
+      res.status(502).json({ error: 'Received empty sheet from Gemini API.' });
+      return;
+    }
+
+    const data = JSON.parse(rawText);
+    res.json({
+      id: `ai_${subject.toLowerCase()}_${topic.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
+      subject,
+      topic,
+      exam,
+      summary: String(data.summary || '').slice(0, 300),
+      entries: Array.isArray(data.entries)
+        ? data.entries.slice(0, 8).map((e: { label?: string; formula?: string; note?: string }) => ({
+            label: String(e.label || '').slice(0, 120),
+            formula: String(e.formula || '').slice(0, 240),
+            note: String(e.note || '').slice(0, 240),
+          }))
+        : [],
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

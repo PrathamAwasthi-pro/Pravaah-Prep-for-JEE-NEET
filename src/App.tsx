@@ -3,24 +3,34 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import {
   AlertTriangle,
   BarChart3,
+  BookMarked,
   BookOpen,
   CalendarCheck2,
+  ClipboardCheck,
   Clock,
+  FileText,
+  Layers,
   Loader2,
   LogOut,
   Menu,
   MessageSquareText,
   Trophy,
+  Users,
   X,
 } from 'lucide-react';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AuthScreen } from './components/AuthScreen';
 import { DoubtSolverView } from './components/DoubtSolverView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FormulaLibraryView } from './components/FormulaLibraryView';
+import { MistakeNotebookView } from './components/MistakeNotebookView';
+import { MockTestsView } from './components/MockTestsView';
 import { PeerLeaderboardView } from './components/PeerLeaderboardView';
 import { QuizChatbot } from './components/QuizChatbot';
+import { StudyGroupsView } from './components/StudyGroupsView';
 import { StudyLogView } from './components/StudyLogView';
 import { StudyPlanner } from './components/StudyPlanner';
+import { SyllabusTrackerView } from './components/SyllabusTrackerView';
 import { WeakTopicsView } from './components/WeakTopicsView';
 import {
   buildTopicDiagnostics,
@@ -47,34 +57,75 @@ import {
   updateStudyTaskDetails,
   updateUserProfile,
 } from './lib/firestoreService';
+import {
+  createFlashcard,
+  deleteFlashcard,
+  fetchExtendedWorkspace,
+  reviewFlashcard,
+  saveMockResult,
+  setSyllabusChapterStatus,
+  toggleFormulaBookmark,
+} from './lib/workspaceExtensions';
 import type {
   AppView,
   ChatMessage,
+  Flashcard,
+  GroupMembership,
   LeaderboardPrivacyMode,
+  MockResult,
   QuizAttempt,
   StudyLog,
   StudyTask,
+  SyllabusProgressRecord,
   TopicStat,
   UserProfile,
 } from './lib/types';
 
-const NAV_ITEMS: Array<{ id: AppView; label: string; icon: typeof BarChart3 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-  { id: 'doubt-solver', label: 'Doubt Solver', icon: BookOpen },
-  { id: 'quiz', label: 'Quiz Chatbot', icon: MessageSquareText },
-  { id: 'planner', label: 'Study Planner', icon: CalendarCheck2 },
-  { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
-  { id: 'study-log', label: 'Study Log', icon: Clock },
-  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+const NAV_SECTIONS: Array<{
+  title: string;
+  items: Array<{ id: AppView; label: string; icon: typeof BarChart3 }>;
+}> = [
+  {
+    title: 'Core',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+      { id: 'planner', label: 'Study Planner', icon: CalendarCheck2 },
+      { id: 'study-log', label: 'Study Log', icon: Clock },
+    ],
+  },
+  {
+    title: 'Practice & Mastery',
+    items: [
+      { id: 'doubt-solver', label: 'Doubt Solver', icon: BookOpen },
+      { id: 'quiz', label: 'Quiz Chatbot', icon: MessageSquareText },
+      { id: 'mock-tests', label: 'Mock Tests', icon: ClipboardCheck },
+      { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
+      { id: 'mistakes', label: 'Mistakes & Cards', icon: Layers },
+      { id: 'syllabus', label: 'Syllabus Tracker', icon: BookMarked },
+      { id: 'formulas', label: 'Formula Sheets', icon: FileText },
+    ],
+  },
+  {
+    title: 'Community',
+    items: [
+      { id: 'groups', label: 'Study Groups', icon: Users },
+      { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+    ],
+  },
 ];
 
 const VIEW_TITLES: Record<AppView, string> = {
   dashboard: 'Analytics Dashboard',
   'doubt-solver': 'AI Doubt Solver',
   quiz: 'Quiz Chatbot',
+  'mock-tests': 'Mock Tests',
   planner: 'Study Planner',
   'weak-topics': 'Weak Topics',
+  mistakes: 'Mistake Notebook & Flashcards',
+  syllabus: 'Syllabus & Weightage Tracker',
+  formulas: 'Formula & Revision Sheets',
   'study-log': 'Study Log',
+  groups: 'Study Groups',
   leaderboard: 'Peer Leaderboard',
 };
 
@@ -89,6 +140,11 @@ function AppContent() {
   const [logs, setLogs] = useState<StudyLog[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [mockResults, setMockResults] = useState<MockResult[]>([]);
+  const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
+  const [syllabusRecords, setSyllabusRecords] = useState<SyllabusProgressRecord[]>([]);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
+  const [memberships, setMemberships] = useState<GroupMembership[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -157,11 +213,19 @@ function AppContent() {
 
   const refreshWorkspace = useCallback(
     async (uid: string, syncProfile?: UserProfile | null) => {
-      const data = await fetchUserWorkspace(uid);
+      const [data, ext] = await Promise.all([
+        fetchUserWorkspace(uid),
+        fetchExtendedWorkspace(uid),
+      ]);
       setTasks(data.tasks);
       setLogs(data.logs);
       setAttempts(data.attempts);
       setMessages(data.messages);
+      setMockResults(ext.mockResults);
+      setFlashcards(ext.flashcards);
+      setSyllabusRecords(ext.syllabusRecords);
+      setBookmarkedIds(ext.bookmarkedIds);
+      setMemberships(ext.memberships);
       if (syncProfile) {
         void syncBoardIfOptedIn(syncProfile, data.tasks, data.logs, data.attempts);
       }
@@ -189,6 +253,11 @@ function AppContent() {
         setLogs([]);
         setAttempts([]);
         setMessages([]);
+        setMockResults([]);
+        setFlashcards([]);
+        setSyllabusRecords([]);
+        setBookmarkedIds([]);
+        setMemberships([]);
       }
       setAuthReady(true);
     });
@@ -240,6 +309,13 @@ function AppContent() {
     setProfile({ ...profile, leaderboardMode: mode, leaderboardAlias: alias });
   };
 
+  const handleUpdateTargetExamDate = async (date: string) => {
+    if (!user || !profile) return;
+    await updateUserProfile(user.uid, { targetExamDate: date });
+    setProfile({ ...profile, targetExamDate: date });
+    showToast('Target exam date saved');
+  };
+
   const handleLoadSampleData = async () => {
     if (!user || !profile || profile.sampleDataLoaded) return;
     setSeeding(true);
@@ -256,6 +332,29 @@ function AppContent() {
 
   const topicStats = useMemo(() => buildTopicDiagnostics(attempts), [attempts]);
   const weakTopics = useMemo(() => topicStats.filter((t) => t.status === 'Weak'), [topicStats]);
+  const dueFlashcardsCount = useMemo(() => {
+    const todayKey = toLocalDateKey();
+    return flashcards.filter((c) => c.nextReviewDate <= todayKey).length;
+  }, [flashcards]);
+  const groupWeeklyHours = useMemo(() => computeWeeklyDelta(logs).thisWeekHours, [logs]);
+  const groupQuizAccuracy = useMemo(
+    () =>
+      attempts.length > 0
+        ? Math.round((attempts.filter((a) => a.isCorrect).length / attempts.length) * 100)
+        : 0,
+    [attempts]
+  );
+  const groupDisplayLabel = useMemo(() => {
+    if (!profile) return 'Aspirant';
+    const mode = profile.leaderboardMode ?? 'anonymous';
+    const publicMode = mode === 'hidden' ? 'anonymous' : mode;
+    return buildDisplayLabelForPrivacy(
+      profile.uid,
+      profile.displayName,
+      publicMode,
+      profile.leaderboardAlias
+    );
+  }, [profile]);
 
   const handlePracticeTopic = useCallback((exam: ExamType, subject: Subject, topic: string) => {
     setQuizTarget({ exam, subject, topic });
@@ -359,6 +458,17 @@ function AppContent() {
         </button>
       );
     }
+    if (activeView === 'mock-tests') {
+      return (
+        <button
+          type="button"
+          onClick={() => setActiveView('mistakes')}
+          className="px-4 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          Review mistakes
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -443,35 +553,47 @@ function AppContent() {
           </div>
         )}
 
-        <nav className="space-y-1" aria-label="Primary navigation">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = activeView === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setActiveView(id);
-                  setMobileNavOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                    : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {label}
-                </span>
-                {id === 'weak-topics' && weakTopics.length > 0 && (
-                  <span className="font-mono text-xs font-semibold text-[#B91C1C] tabular-nums">
-                    {weakTopics.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <nav className="space-y-4" aria-label="Primary navigation">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                {section.title}
+              </p>
+              {section.items.map(({ id, label, icon: Icon }) => {
+                const active = activeView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setActiveView(id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {label}
+                    </span>
+                    {id === 'weak-topics' && weakTopics.length > 0 && (
+                      <span className="font-mono text-xs font-semibold text-[#B91C1C] tabular-nums">
+                        {weakTopics.length}
+                      </span>
+                    )}
+                    {id === 'mistakes' && dueFlashcardsCount > 0 && (
+                      <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                        {dueFlashcardsCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
@@ -502,13 +624,13 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-[#E2E8F0]">
+      <aside className="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-[#E2E8F0] print:hidden">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex print:hidden">
           <div className="fixed inset-0 bg-black/30" onClick={() => setMobileNavOpen(false)} />
           <aside className="relative w-[264px] max-w-[82vw] bg-white h-full border-r border-[#E2E8F0] z-10">
             {sidebarContent}
@@ -517,8 +639,8 @@ function AppContent() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-[248px] flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 lg:pl-[248px] print:pl-0 flex flex-col min-w-0">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -540,9 +662,9 @@ function AppContent() {
           <div className="shrink-0">{renderPrimaryAction()}</div>
         </header>
 
-        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 print:max-w-none print:px-0 print:py-2">
           {toastMessage && (
-            <div className="mb-4 px-4 py-2.5 text-xs font-medium text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg">
+            <div className="mb-4 px-4 py-2.5 text-xs font-medium text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg print:hidden">
               {toastMessage}
             </div>
           )}
@@ -559,11 +681,13 @@ function AppContent() {
               tasks={tasks}
               logs={logs}
               attempts={attempts}
+              mockResults={mockResults}
               topicStats={topicStats}
               onNavigate={setActiveView}
               onPracticeTopic={handlePracticeTopic}
               onScheduleQuickRevision={handleScheduleQuickRevision}
               onToggleTask={handleToggleTask}
+              onUpdateTargetExamDate={handleUpdateTargetExamDate}
               onLoadSampleData={handleLoadSampleData}
               seeding={seeding}
             />
@@ -640,6 +764,75 @@ function AppContent() {
                 await refreshWorkspace(user.uid, profile);
                 showToast(`Logged ${(task.durationMinutes / 60).toFixed(1)}h to study log`);
               }}
+            />
+          ) : activeView === 'mock-tests' ? (
+            <MockTestsView
+              examTrack={profile.examTrack}
+              mockResults={mockResults}
+              onRecordAttempt={async (input) => {
+                await recordQuizAttempt(user.uid, input);
+                await refreshWorkspace(user.uid, profile);
+              }}
+              onSaveMockResult={async (input) => {
+                await saveMockResult(user.uid, input);
+                await refreshWorkspace(user.uid, profile);
+                showToast('Mock test score saved');
+              }}
+            />
+          ) : activeView === 'mistakes' ? (
+            <MistakeNotebookView
+              examTrack={profile.examTrack}
+              attempts={attempts}
+              flashcards={flashcards}
+              onCreateFlashcard={async (input) => {
+                await createFlashcard(user.uid, input);
+                await refreshWorkspace(user.uid);
+                showToast('Flashcard added to review queue');
+              }}
+              onReviewFlashcard={async (card, days) => {
+                await reviewFlashcard(user.uid, card, days);
+                await refreshWorkspace(user.uid);
+                showToast(`Next review scheduled in ${days} day${days === 1 ? '' : 's'}`);
+              }}
+              onDeleteFlashcard={async (cardId) => {
+                setFlashcards((prev) => prev.filter((c) => c.id !== cardId));
+                await deleteFlashcard(user.uid, cardId);
+                showToast('Flashcard removed');
+              }}
+              onPracticeTopic={handlePracticeTopic}
+            />
+          ) : activeView === 'syllabus' ? (
+            <SyllabusTrackerView
+              examTrack={profile.examTrack}
+              syllabusRecords={syllabusRecords}
+              onSetStatus={async (subject, topic, status) => {
+                await setSyllabusChapterStatus(user.uid, subject, topic, status);
+                await refreshWorkspace(user.uid);
+              }}
+              onPracticeTopic={handlePracticeTopic}
+            />
+          ) : activeView === 'formulas' ? (
+            <FormulaLibraryView
+              examTrack={profile.examTrack}
+              bookmarkedIds={bookmarkedIds}
+              onToggleBookmark={async (sheetId, nextBookmarked) => {
+                setBookmarkedIds((prev) =>
+                  nextBookmarked
+                    ? Array.from(new Set([...prev, sheetId]))
+                    : prev.filter((id) => id !== sheetId)
+                );
+                await toggleFormulaBookmark(user.uid, sheetId, nextBookmarked);
+              }}
+            />
+          ) : activeView === 'groups' ? (
+            <StudyGroupsView
+              uid={user.uid}
+              examTrack={profile.examTrack}
+              displayLabel={groupDisplayLabel}
+              weeklyHours={groupWeeklyHours}
+              quizAccuracy={groupQuizAccuracy}
+              memberships={memberships}
+              onMembershipsChanged={() => refreshWorkspace(user.uid)}
             />
           ) : activeView === 'weak-topics' ? (
             <WeakTopicsView

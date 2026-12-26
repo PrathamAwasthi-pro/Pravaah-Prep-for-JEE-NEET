@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Mic,
+  MicOff,
   RefreshCw,
   Send,
   Trash2,
@@ -15,6 +17,7 @@ import {
   type ExamType,
   type Subject,
 } from '../lib/curriculum';
+import { useVoiceInput } from '../lib/useVoiceInput';
 import type { ChatMessage, GeneratedQuestion, QuizAttempt, TopicStat } from '../lib/types';
 
 interface QuizChatbotProps {
@@ -78,6 +81,10 @@ export function QuizChatbot({
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const { listening, voiceError, toggleListening } = useVoiceInput((transcript) => {
+    setChatInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+  });
 
   useEffect(() => {
     if (initialTarget) {
@@ -608,30 +615,46 @@ export function QuizChatbot({
             <div ref={chatEndRef} />
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendChatMessage();
-            }}
-            className="p-4 border-t border-[#E2E8F0] flex items-center gap-2.5"
-          >
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              maxLength={1500}
-              placeholder={`Ask a ${exam} ${subject} question on ${topic}...`}
-              className="flex-1 h-10 px-3.5 text-sm bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]"
-            />
-            <button
-              type="submit"
-              disabled={!chatInput.trim() || chatLoading}
-              className="inline-flex items-center gap-1.5 h-10 px-4 text-sm font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          <div className="p-4 border-t border-[#E2E8F0] space-y-1.5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendChatMessage();
+              }}
+              className="flex items-center gap-2"
             >
-              <Send className="w-4 h-4" />
-              Send
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={toggleListening}
+                title={listening ? 'Stop voice input' : 'Dictate question'}
+                aria-label={listening ? 'Stop voice input' : 'Dictate question'}
+                className={`h-10 w-10 shrink-0 rounded-lg border flex items-center justify-center transition-colors ${
+                  listening
+                    ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
+                    : 'border-[#CBD5E1] bg-white text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                maxLength={1500}
+                placeholder={`Ask or dictate a ${exam} ${subject} question on ${topic}...`}
+                className="flex-1 h-10 px-3.5 text-sm bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim() || chatLoading}
+                className="inline-flex items-center gap-1.5 h-10 px-4 text-sm font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Send className="w-4 h-4" />
+                Send
+              </button>
+            </form>
+            {voiceError && <p className="text-[11px] text-[#B91C1C]">{voiceError}</p>}
+          </div>
         </div>
       )}
     </div>

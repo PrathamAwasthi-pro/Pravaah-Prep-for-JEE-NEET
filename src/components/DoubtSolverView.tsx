@@ -6,6 +6,8 @@ import {
   ImagePlus,
   Loader2,
   MessageSquareText,
+  Mic,
+  MicOff,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,6 +17,7 @@ import {
   type ExamType,
   type Subject,
 } from '../lib/curriculum';
+import { useVoiceInput } from '../lib/useVoiceInput';
 import type { DoubtBreakdown, ProficiencyLevel, TopicStat } from '../lib/types';
 
 interface DoubtSolverViewProps {
@@ -54,6 +57,10 @@ export function DoubtSolverView({
   const [error, setError] = useState<string | null>(null);
   const [breakdown, setBreakdown] = useState<DoubtBreakdown | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const { listening, voiceError, toggleListening } = useVoiceInput((transcript) => {
+    setQuestionText((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+  });
 
   const matchingStat = useMemo(
     () => topicStats.find((t) => t.exam === exam && t.subject === subject && t.topic === topic),
@@ -258,17 +265,35 @@ export function DoubtSolverView({
             </div>
           </div>
 
-          <label className="block space-y-1">
-            <span className="block text-xs font-medium text-[#475569]">Question text</span>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="doubt-question-text" className="text-xs font-medium text-[#475569]">
+                Question text
+              </label>
+              <button
+                type="button"
+                onClick={toggleListening}
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  listening
+                    ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
+                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {listening ? 'Stop listening' : 'Voice input'}
+              </button>
+            </div>
             <textarea
+              id="doubt-question-text"
               value={questionText}
               onChange={(e) => setQuestionText(e.target.value)}
               rows={5}
               maxLength={2500}
-              placeholder="Paste a numerical problem, assertion-reason item, reaction mechanism question, or NCERT statement..."
+              placeholder="Paste or dictate a numerical problem, assertion-reason item, reaction mechanism question, or NCERT statement..."
               className="w-full p-3 text-sm bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8] resize-y"
             />
-          </label>
+            {voiceError && <p className="text-[11px] text-[#B91C1C]">{voiceError}</p>}
+          </div>
 
           {/* Optional Image Upload */}
           <div className="space-y-2">

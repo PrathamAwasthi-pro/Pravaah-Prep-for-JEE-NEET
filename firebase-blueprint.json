@@ -2,61 +2,19 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private student profile containing exam track preference, daily study hour targets, and leaderboard privacy settings.",
+      "description": "Private student profile containing exam track preference, daily study hour targets, target exam date, and leaderboard privacy settings.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Authenticated user ID."
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Student display name."
-        },
-        "examTrack": {
-          "type": "string",
-          "enum": ["JEE", "NEET", "Both"],
-          "description": "Selected competitive exam track."
-        },
-        "dailyTargetHours": {
-          "type": "number",
-          "description": "Target daily study hours between 0.5 and 16."
-        },
-        "targetExamDate": {
-          "type": "string",
-          "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "Optional target exam date in YYYY-MM-DD format."
-        },
-        "sampleDataLoaded": {
-          "type": "boolean",
-          "description": "Flag ensuring optional sample data seeding runs at most once."
-        },
-        "leaderboardMode": {
-          "type": "string",
-          "enum": ["hidden", "anonymous", "pseudonym", "public"],
-          "description": "User privacy preference for peer leaderboard participation."
-        },
-        "leaderboardAlias": {
-          "type": "string",
-          "maxLength": 40,
-          "description": "Optional pseudonym displayed on the peer leaderboard."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server last-updated timestamp."
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "examTrack": { "type": "string", "enum": ["JEE", "NEET", "Both"] },
+        "dailyTargetHours": { "type": "number" },
+        "targetExamDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "sampleDataLoaded": { "type": "boolean" },
+        "leaderboardMode": { "type": "string", "enum": ["hidden", "anonymous", "pseudonym", "public"] },
+        "leaderboardAlias": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "examTrack", "dailyTargetHours", "sampleDataLoaded", "createdAt", "updatedAt"]
     },
@@ -65,290 +23,227 @@
       "description": "Opt-in, PII-free peer comparison record containing anonymized/pseudonymous display label and aggregated prep metrics.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "displayLabel": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40
-        },
-        "privacyMode": {
-          "type": "string",
-          "enum": ["anonymous", "pseudonym", "public"]
-        },
-        "examTrack": {
-          "type": "string",
-          "enum": ["JEE", "NEET", "Both"]
-        },
-        "dailyHours": {
-          "type": "number"
-        },
-        "weeklyHours": {
-          "type": "number"
-        },
-        "quizAccuracy": {
-          "type": "number"
-        },
-        "questionsSolved": {
-          "type": "integer"
-        },
-        "tasksCompleted": {
-          "type": "integer"
-        },
-        "progressScore": {
-          "type": "number"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "privacyMode": { "type": "string", "enum": ["anonymous", "pseudonym", "public"] },
+        "examTrack": { "type": "string", "enum": ["JEE", "NEET", "Both"] },
+        "dailyHours": { "type": "number" },
+        "weeklyHours": { "type": "number" },
+        "quizAccuracy": { "type": "number" },
+        "questionsSolved": { "type": "integer" },
+        "tasksCompleted": { "type": "integer" },
+        "progressScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "displayLabel",
-        "privacyMode",
-        "examTrack",
-        "dailyHours",
-        "weeklyHours",
-        "quizAccuracy",
-        "questionsSolved",
-        "tasksCompleted",
-        "progressScore",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["uid", "displayLabel", "privacyMode", "examTrack", "dailyHours", "weeklyHours", "quizAccuracy", "questionsSolved", "tasksCompleted", "progressScore", "createdAt", "updatedAt"]
     },
     "StudyTask": {
       "title": "StudyTask",
-      "description": "Personalized study planner task scheduled for a specific date and subject topic.",
+      "description": "Personalized study planner task.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 140
-        },
-        "exam": {
-          "type": "string",
-          "enum": ["JEE", "NEET"]
-        },
-        "subject": {
-          "type": "string",
-          "enum": ["Physics", "Chemistry", "Mathematics", "Biology"]
-        },
-        "topic": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "plannedDate": {
-          "type": "string",
-          "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
-        "durationMinutes": {
-          "type": "integer"
-        },
-        "priority": {
-          "type": "string",
-          "enum": ["High", "Medium", "Low"]
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "completed"]
-        },
-        "notes": {
-          "type": "string",
-          "maxLength": 500
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "plannedDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "durationMinutes": { "type": "integer" },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["pending", "completed"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "title", "exam", "subject", "topic", "plannedDate", "durationMinutes", "priority", "status", "notes", "createdAt", "updatedAt"]
     },
     "StudyLog": {
       "title": "StudyLog",
-      "description": "Daily logged study hours attributed to a subject and topic.",
+      "description": "Daily logged study hours.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "date": {
-          "type": "string",
-          "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
-        "exam": {
-          "type": "string",
-          "enum": ["JEE", "NEET"]
-        },
-        "subject": {
-          "type": "string",
-          "enum": ["Physics", "Chemistry", "Mathematics", "Biology"]
-        },
-        "topic": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "hours": {
-          "type": "number"
-        },
-        "notes": {
-          "type": "string",
-          "maxLength": 400
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "hours": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "date", "exam", "subject", "topic", "hours", "notes", "createdAt"]
     },
     "QuizAttempt": {
       "title": "QuizAttempt",
-      "description": "Recorded multiple-choice quiz attempt used to compute accuracy rates and highlight weak topics.",
+      "description": "Recorded multiple-choice quiz attempt.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "exam": {
-          "type": "string",
-          "enum": ["JEE", "NEET"]
-        },
-        "subject": {
-          "type": "string",
-          "enum": ["Physics", "Chemistry", "Mathematics", "Biology"]
-        },
-        "topic": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "difficulty": {
-          "type": "string",
-          "enum": ["Foundation", "Moderate", "Exam Level"]
-        },
-        "question": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1000
-        },
-        "options": {
-          "type": "array",
-          "description": "Four MCQ choice strings."
-        },
-        "selectedIndex": {
-          "type": "integer"
-        },
-        "correctIndex": {
-          "type": "integer"
-        },
-        "isCorrect": {
-          "type": "boolean"
-        },
-        "explanation": {
-          "type": "string",
-          "maxLength": 1500
-        },
-        "timeSeconds": {
-          "type": "integer"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "difficulty": { "type": "string", "enum": ["Foundation", "Moderate", "Exam Level"] },
+        "question": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "options": { "type": "array" },
+        "selectedIndex": { "type": "integer" },
+        "correctIndex": { "type": "integer" },
+        "isCorrect": { "type": "boolean" },
+        "explanation": { "type": "string", "maxLength": 1500 },
+        "timeSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "exam", "subject", "topic", "difficulty", "question", "options", "selectedIndex", "correctIndex", "isCorrect", "explanation", "timeSeconds", "createdAt"]
     },
     "ChatMessage": {
       "title": "ChatMessage",
-      "description": "Persisted JEE/NEET quiz chatbot message turn for review across sessions.",
+      "description": "Saved tutor chatbot message turn.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "role": {
-          "type": "string",
-          "enum": ["user", "assistant"]
-        },
-        "exam": {
-          "type": "string",
-          "enum": ["JEE", "NEET"]
-        },
-        "subject": {
-          "type": "string",
-          "enum": ["Physics", "Chemistry", "Mathematics", "Biology"]
-        },
-        "topic": {
-          "type": "string",
-          "maxLength": 100
-        },
-        "text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "maxLength": 100 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "role", "exam", "subject", "topic", "text", "createdAt"]
+    },
+    "MockResult": {
+      "title": "MockResult",
+      "description": "Timed mock test result with +4 / -1 negative-marking summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subjectScope": { "type": "string", "maxLength": 40 },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "unansweredCount": { "type": "integer" },
+        "score": { "type": "integer" },
+        "maxScore": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "exam", "subjectScope", "totalQuestions", "correctCount", "incorrectCount", "unansweredCount", "score", "maxScore", "durationSeconds", "createdAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Spaced-repetition review flashcard (1/3/7/14-day intervals).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exam": { "type": "string", "enum": ["JEE", "NEET"] },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "front": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 1400 },
+        "intervalDays": { "type": "integer" },
+        "nextReviewDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "exam", "subject", "topic", "front", "back", "intervalDays", "nextReviewDate", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "SyllabusProgress": {
+      "title": "SyllabusProgress",
+      "description": "Per-chapter syllabus mastery status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "mastered"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subject", "topic", "status", "updatedAt"]
+    },
+    "FormulaBookmark": {
+      "title": "FormulaBookmark",
+      "description": "Bookmarked formula or revision sheet ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sheetId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sheetId", "createdAt"]
+    },
+    "GroupMembership": {
+      "title": "GroupMembership",
+      "description": "Private index of study groups a user has joined.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 6 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "groupId", "groupName", "inviteCode", "joinedAt"]
+    },
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "Private invite-code study group room.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[A-Z0-9]{6}$" },
+        "examTrack": { "type": "string", "enum": ["JEE", "NEET", "Both"] },
+        "weeklyGoalHours": { "type": "number" },
+        "challengePrompt": { "type": "string", "maxLength": 200 },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "inviteCode", "examTrack", "weeklyGoalHours", "challengePrompt", "creatorId", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "PII-free member entry inside a study group.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "weeklyHours": { "type": "number" },
+        "quizAccuracy": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayLabel", "weeklyHours", "quizAccuracy", "joinedAt", "updatedAt"]
+    },
+    "GroupNote": {
+      "title": "GroupNote",
+      "description": "Shared doubt or study update inside a study group.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subject": { "type": "string", "enum": ["Physics", "Chemistry", "Mathematics", "Biology"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorLabel", "subject", "text", "createdAt"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-isolated student profile document."
-    },
-    "/leaderboard/{userId}": {
-      "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Opt-in, PII-free peer comparison leaderboard entries readable by authenticated students."
-    },
-    "/users/{userId}/studyTasks/{taskId}": {
-      "schema": { "$ref": "#/entities/StudyTask" },
-      "description": "Personalized study planner tasks belonging to the user."
-    },
-    "/users/{userId}/studyLogs/{logId}": {
-      "schema": { "$ref": "#/entities/StudyLog" },
-      "description": "Daily study hour log entries belonging to the user."
-    },
-    "/users/{userId}/quizAttempts/{attemptId}": {
-      "schema": { "$ref": "#/entities/QuizAttempt" },
-      "description": "Graded quiz attempts driving accuracy and weak-topic diagnostics."
-    },
-    "/users/{userId}/chatMessages/{messageId}": {
-      "schema": { "$ref": "#/entities/ChatMessage" },
-      "description": "Saved tutor chatbot conversation messages."
-    }
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-isolated student profile." },
+    "/leaderboard/{userId}": { "schema": { "$ref": "#/entities/LeaderboardEntry" }, "description": "Opt-in PII-free peer comparison leaderboard." },
+    "/users/{userId}/studyTasks/{taskId}": { "schema": { "$ref": "#/entities/StudyTask" }, "description": "Study planner tasks." },
+    "/users/{userId}/studyLogs/{logId}": { "schema": { "$ref": "#/entities/StudyLog" }, "description": "Daily study hour logs." },
+    "/users/{userId}/quizAttempts/{attemptId}": { "schema": { "$ref": "#/entities/QuizAttempt" }, "description": "Quiz attempts." },
+    "/users/{userId}/chatMessages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Saved tutor messages." },
+    "/users/{userId}/mockResults/{mockId}": { "schema": { "$ref": "#/entities/MockResult" }, "description": "Timed mock test scores." },
+    "/users/{userId}/flashcards/{cardId}": { "schema": { "$ref": "#/entities/Flashcard" }, "description": "Spaced-repetition flashcards." },
+    "/users/{userId}/syllabusProgress/{chapterId}": { "schema": { "$ref": "#/entities/SyllabusProgress" }, "description": "Chapter mastery statuses." },
+    "/users/{userId}/bookmarks/{sheetId}": { "schema": { "$ref": "#/entities/FormulaBookmark" }, "description": "Bookmarked formula sheets." },
+    "/users/{userId}/groupMemberships/{groupId}": { "schema": { "$ref": "#/entities/GroupMembership" }, "description": "User's joined study groups." },
+    "/studyGroups/{groupId}": { "schema": { "$ref": "#/entities/StudyGroup" }, "description": "Private invite-code study groups." },
+    "/studyGroups/{groupId}/members/{memberUid}": { "schema": { "$ref": "#/entities/GroupMember" }, "description": "Members inside a study group." },
+    "/studyGroups/{groupId}/notes/{noteId}": { "schema": { "$ref": "#/entities/GroupNote" }, "description": "Shared doubt board inside a study group." }
   }
 }

@@ -141,4 +141,106 @@ export interface GeneratedPlanTask {
   notes: string;
 }
 
-export type AppView = 'dashboard' | 'doubt-solver' | 'quiz' | 'planner' | 'weak-topics' | 'study-log' | 'leaderboard';
+export type SyllabusStatus = 'not_started' | 'in_progress' | 'mastered';
+
+export interface MockResult {
+  id: string;
+  ownerId: string;
+  title: string;
+  exam: ExamType;
+  subjectScope: string;
+  totalQuestions: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  score: number;
+  maxScore: number;
+  durationSeconds: number;
+  createdAt?: Timestamp | null;
+}
+
+export interface Flashcard {
+  id: string;
+  ownerId: string;
+  exam: ExamType;
+  subject: Subject;
+  topic: string;
+  front: string;
+  back: string;
+  intervalDays: number;
+  nextReviewDate: string;
+  reviewCount: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface SyllabusProgressRecord {
+  id: string;
+  ownerId: string;
+  subject: Subject;
+  topic: string;
+  status: SyllabusStatus;
+  updatedAt?: Timestamp | null;
+}
+
+export interface FormulaSheet {
+  id: string;
+  subject: Subject;
+  topic: string;
+  exam: ExamTrack;
+  summary: string;
+  entries: Array<{ label: string; formula: string; note: string }>;
+}
+
+export interface GroupMembership {
+  id: string;
+  ownerId: string;
+  groupId: string;
+  groupName: string;
+  inviteCode: string;
+  joinedAt?: Timestamp | null;
+}
+
+export interface StudyGroup {
+  id: string;
+  name: string;
+  inviteCode: string;
+  examTrack: ExamTrack;
+  weeklyGoalHours: number;
+  challengePrompt: string;
+  creatorId: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface GroupMember {
+  uid: string;
+  displayLabel: string;
+  weeklyHours: number;
+  quizAccuracy: number;
+  joinedAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface GroupNote {
+  id: string;
+  authorId: string;
+  authorLabel: string;
+  subject: Subject;
+  text: string;
+  createdAt?: Timestamp | null;
+}
+
+export type AppView =
+  | 'dashboard'
+  | 'doubt-solver'
+  | 'quiz'
+  | 'mock-tests'
+  | 'planner'
+  | 'weak-topics'
+  | 'mistakes'
+  | 'syllabus'
+  | 'formulas'
+  | 'study-log'
+  | 'groups'
+  | 'leaderboard';

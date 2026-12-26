@@ -315,3 +315,106 @@ export function buildOptimizationInsights(
 
   return insights.slice(0, 4);
 }
+
+export interface HeatmapCell {
+  date: string;
+  hours: number;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
+export function buildStreakHeatmap(logs: StudyLog[], days = 84): {
+  cells: HeatmapCell[];
+  currentStreak: number;
+  longestStreak: number;
+} {
+  const today = toLocalDateKey();
+  const hoursByDate = new Map<string, number>();
+  for (const log of logs) {
+    hoursByDate.set(log.date, Number(((hoursByDate.get(log.date) || 0) + log.hours).toFixed(2)));
+  }
+
+  const cells: HeatmapCell[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(today, -i);
+    const hours = hoursByDate.get(date) || 0;
+    const level: 0 | 1 | 2 | 3 | 4 =
+      hours === 0 ? 0 : hours < 1.5 ? 1 : hours < 3 ? 2 : hours < 5 ? 3 : 4;
+    cells.push({ date, hours, level });
+  }
+
+  let currentStreak = 0;
+  for (let i = cells.length - 1; i >= 0; i--) {
+    if (cells[i].hours > 0) currentStreak += 1;
+    else if (i === cells.length - 1) continue; // Allow today not yet logged
+    else break;
+  }
+
+  let longestStreak = 0;
+  let running = 0;
+  for (const c of cells) {
+    if (c.hours > 0) {
+      running += 1;
+      if (running > longestStreak) longestStreak = running;
+    } else {
+      running = 0;
+    }
+  }
+
+  return { cells, currentStreak, longestStreak };
+}
+
+export function daysUntilDate(targetDate?: string): number | null {
+  if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return null;
+  const [y, m, d] = targetDate.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.ceil((target.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function downloadStudyAnalyticsCsv(
+  logs: StudyLog[],
+  topicStats: TopicStat[],
+  filename = 'pravaah-prep-report.csv'
+): void {
+  const escape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+  const lines: string[] = [
+    'Section,Date/Exam,Subject,Topic,Metric A,Metric B,Notes',
+    ...logs.map((l) =>
+      [
+        'StudyLog',
+        l.date,
+        l.subject,
+        l.topic,
+        `${l.hours}h`,
+        l.exam,
+        l.notes,
+      ]
+        .map(escape)
+        .join(',')
+    ),
+    ...topicStats.map((t) =>
+      [
+        'TopicAccuracy',
+        t.exam,
+        t.subject,
+        t.topic,
+        `${t.accuracy}%`,
+        `${t.correct}/${t.total}`,
+        `${t.status} · avg ${t.avgTimeSeconds}s`,
+      ]
+        .map(escape)
+        .join(',')
+    ),
+  ];
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

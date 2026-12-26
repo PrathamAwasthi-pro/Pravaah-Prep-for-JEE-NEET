@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Calendar,
   CheckCircle2,
   Circle,
+  Download,
   Minus,
+  Printer,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -24,22 +27,27 @@ import {
   buildAccuracyTrend,
   buildDailyStudySeries,
   buildOptimizationInsights,
+  buildStreakHeatmap,
   buildSubjectSummaries,
   computeWeeklyDelta,
+  daysUntilDate,
+  downloadStudyAnalyticsCsv,
 } from '../lib/analytics';
 import { getSubjectsForTrack, SUBJECT_COLORS, toLocalDateKey, type ExamType, type Subject } from '../lib/curriculum';
-import type { AppView, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
+import type { AppView, MockResult, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
 
 interface AnalyticsDashboardProps {
   profile: UserProfile;
   tasks: StudyTask[];
   logs: StudyLog[];
   attempts: QuizAttempt[];
+  mockResults: MockResult[];
   topicStats: TopicStat[];
   onNavigate: (view: AppView) => void;
   onPracticeTopic: (exam: ExamType, subject: Subject, topic: string) => void;
   onScheduleQuickRevision: (exam: ExamType, subject: Subject, topic: string, note: string) => Promise<void>;
   onToggleTask: (task: StudyTask) => Promise<void>;
+  onUpdateTargetExamDate: (date: string) => Promise<void>;
   onLoadSampleData: () => Promise<void>;
   seeding: boolean;
 }
@@ -49,11 +57,13 @@ export function AnalyticsDashboard({
   tasks,
   logs,
   attempts,
+  mockResults,
   topicStats,
   onNavigate,
   onPracticeTopic,
   onScheduleQuickRevision,
   onToggleTask,
+  onUpdateTargetExamDate,
   onLoadSampleData,
   seeding,
 }: AnalyticsDashboardProps) {
@@ -92,6 +102,9 @@ export function AnalyticsDashboard({
       ),
     [profile.examTrack, profile.dailyTargetHours, filteredLogs, filteredAttempts, filteredTopics]
   );
+  const streak = useMemo(() => buildStreakHeatmap(filteredLogs, 84), [filteredLogs]);
+  const daysLeft = useMemo(() => daysUntilDate(profile.targetExamDate), [profile.targetExamDate]);
+  const latestMock = mockResults[0] ?? null;
 
   const subjects = getSubjectsForTrack(profile.examTrack);
   const totalAttempts = filteredAttempts.length;
@@ -132,7 +145,7 @@ export function AnalyticsDashboard({
       )}
 
       {/* Workspace filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
           {(['All', 'JEE', 'NEET'] as const).map((option) => (
             <button
@@ -150,10 +163,49 @@ export function AnalyticsDashboard({
           ))}
         </div>
 
-        <div className="text-xs text-[#64748B] tabular-nums">
-          Daily target: <span className="font-mono font-medium text-[#0F172A]">{profile.dailyTargetHours}h</span>
-          <span aria-hidden="true" className="mx-2 text-[#CBD5E1]">·</span>
-          Track: <span className="font-medium text-[#0F172A]">{profile.examTrack}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-2 text-xs text-[#475569]">
+            <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
+            <span className="font-mono font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
+              {daysLeft === null
+                ? 'Set exam date'
+                : daysLeft > 0
+                ? `D−${daysLeft} days`
+                : daysLeft === 0
+                ? 'Exam today'
+                : 'Past date'}
+            </span>
+            <input
+              type="date"
+              aria-label="Target exam date"
+              value={profile.targetExamDate || ''}
+              onChange={(e) => {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+                  void onUpdateTargetExamDate(e.target.value);
+                }
+              }}
+              className="rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-mono text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadStudyAnalyticsCsv(filteredLogs, filteredTopics)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Save PDF
+            </button>
+          </div>
         </div>
       </div>
 
@@ -405,6 +457,103 @@ export function AnalyticsDashboard({
               </button>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* 84-day Study Streak Calendar + Latest Mock Test Snapshot */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#0F172A]">12-week study consistency</h2>
+              <p className="text-xs text-[#64748B]">Daily hours logged across the last 84 days</p>
+            </div>
+            <div className="flex items-center gap-5 text-xs tabular-nums">
+              <div>
+                <span className="text-[#64748B]">Current streak </span>
+                <span className="font-mono font-semibold text-[#0F172A]">{streak.currentStreak}d</span>
+              </div>
+              <div>
+                <span className="text-[#64748B]">Longest </span>
+                <span className="font-mono font-semibold text-[#0F172A]">{streak.longestStreak}d</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto pb-1">
+            <div
+              className="grid gap-1.5 w-max"
+              style={{ gridTemplateColumns: 'repeat(12, 16px)', gridAutoRows: '16px' }}
+            >
+              {Array.from({ length: 7 }).map((_, rowIdx) =>
+                Array.from({ length: 12 }).map((__, colIdx) => {
+                  const cell = streak.cells[colIdx * 7 + rowIdx];
+                  if (!cell) return null;
+                  const bg =
+                    cell.level === 0
+                      ? '#F1F5F9'
+                      : cell.level === 1
+                      ? '#BFDBFE'
+                      : cell.level === 2
+                      ? '#60A5FA'
+                      : cell.level === 3
+                      ? '#2563EB'
+                      : '#1E3A8A';
+                  return (
+                    <div
+                      key={cell.date}
+                      title={`${cell.date}: ${cell.hours.toFixed(1)}h`}
+                      style={{ backgroundColor: bg }}
+                      className="w-4 h-4 rounded-[3px] border border-black/5"
+                    />
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+            <span>12 weeks ago</span>
+            <div className="inline-flex items-center gap-1.5">
+              <span>Less</span>
+              {['#F1F5F9', '#BFDBFE', '#60A5FA', '#2563EB', '#1E3A8A'].map((c) => (
+                <span key={c} style={{ backgroundColor: c }} className="w-3 h-3 rounded-[2px] border border-black/5" />
+              ))}
+              <span>More</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[#0F172A]">Latest mock test</h2>
+            <p className="text-xs text-[#64748B]">Official +4 / −1 negative marking</p>
+          </div>
+          {latestMock ? (
+            <div className="space-y-2">
+              <p className="font-mono text-3xl font-semibold text-[#0F172A] tabular-nums">
+                {latestMock.score}
+                <span className="text-base font-normal text-[#64748B]"> / {latestMock.maxScore}</span>
+              </p>
+              <p className="text-xs text-[#475569] truncate">{latestMock.title}</p>
+              <p className="text-xs font-mono text-[#64748B] tabular-nums">
+                <span className="text-[#15803D]">{latestMock.correctCount} right</span> ·{' '}
+                <span className="text-[#B91C1C]">{latestMock.incorrectCount} wrong</span> ·{' '}
+                {latestMock.unansweredCount} skipped
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-[#64748B]">
+              No timed mock tests completed yet. Take a 5-, 10-, or 15-question simulator test to track exam readiness.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('mock-tests')}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:text-[#1E40AF] w-fit print:hidden"
+          >
+            Open Mock Tests <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </section>
 

@@ -1,0 +1,719 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Flag,
+  Loader2,
+  Play,
+  RotateCcw,
+  Timer,
+  XCircle,
+} from 'lucide-react';
+import {
+  getSubjectsForTrack,
+  SUBJECT_COLORS,
+  type DifficultyLevel,
+  type ExamTrack,
+  type ExamType,
+  type Subject,
+} from '../lib/curriculum';
+import type { GeneratedQuestion, MockResult } from '../lib/types';
+
+interface MockTestsViewProps {
+  examTrack: ExamTrack;
+  mockResults: MockResult[];
+  onRecordAttempt: (attempt: {
+    exam: ExamType;
+    subject: Subject;
+    topic: string;
+    difficulty: DifficultyLevel;
+    question: string;
+    options: string[];
+    selectedIndex: number;
+    correctIndex: number;
+    explanation: string;
+    timeSeconds: number;
+  }) => Promise<void>;
+  onSaveMockResult: (input: {
+    title: string;
+    exam: ExamType;
+    subjectScope: string;
+    totalQuestions: number;
+    correctCount: number;
+    incorrectCount: number;
+    unansweredCount: number;
+    durationSeconds: number;
+  }) => Promise<void>;
+}
+
+type TestPhase = 'setup' | 'running' | 'review';
+
+function formatClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function MockTestsView({
+  examTrack,
+  mockResults,
+  onRecordAttempt,
+  onSaveMockResult,
+}: MockTestsViewProps) {
+  const defaultExam: ExamType = examTrack === 'NEET' ? 'NEET' : 'JEE';
+  const [exam, setExam] = useState<ExamType>(defaultExam);
+  const [subjectScope, setSubjectScope] = useState<string>('All');
+  const [count, setCount] = useState<5 | 10 | 15>(5);
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('Exam Level');
+  const [minutesLimit, setMinutesLimit] = useState<number>(15);
+
+  const [phase, setPhase] = useState<TestPhase>('setup');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savingResult, setSavingResult] = useState(false);
+
+  const [questions, setQuestions] = useState<GeneratedQuestion[]>([]);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [answers, setAnswers] = useState<Array<number | null>>([]);
+  const [marked, setMarked] = useState<boolean[]>([]);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const startedAtRef = useRef<number>(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const autoSubmittedRef = useRef(false);
+
+  const subjectOptions = useMemo(() => getSubjectsForTrack(exam), [exam]);
+
+  useEffect(() => {
+    if (subjectScope !== 'All' && !subjectOptions.includes(subjectScope as Subject)) {
+      setSubjectScope('All');
+    }
+  }, [subjectOptions, subjectScope]);
+
+  const handleExamChange = (next: ExamType) => {
+    setExam(next);
+    setSubjectScope('All');
+  };
+
+  const handleCountChange = (next: 5 | 10 | 15) => {
+    setCount(next);
+    setMinutesLimit(next * 2);
+  };
+
+  const handleStartTest = async () => {
+    setLoading(true);
+    setError(null);
+    autoSubmittedRef.current = false;
+    try {
+      const res = await fetch('/api/mock/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exam, subjectScope, count, difficulty }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not generate mock test.');
+      }
+      const list = Array.isArray(data.questions) ? (data.questions as GeneratedQuestion[]) : [];
+      if (list.length === 0) {
+        throw new Error('The test generator returned no questions. Please try again.');
+      }
+      setQuestions(list);
+      setAnswers(new Array(list.length).fill(null));
+      setMarked(new Array(list.length).fill(false));
+      setCurrentIdx(0);
+      setSecondsLeft(minutesLimit * 60);
+      startedAtRef.current = Date.now();
+      setPhase('running');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start mock test.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (phase !== 'running' || questions.length === 0) return;
+    const durationSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    setElapsedSeconds(durationSeconds);
+    setPhase('review');
+
+    let correctCount = 0;
+    let incorrectCount = 0;
+    let unansweredCount = 0;
+    const answeredItems: Array<{ q: GeneratedQuestion; selectedIndex: number }> = [];
+
+    questions.forEach((q, idx) => {
+      const sel = answers[idx];
+      if (sel === null || sel === undefined) {
+        unansweredCount += 1;
+      } else {
+        answeredItems.push({ q, selectedIndex: sel });
+        if (sel === q.correctIndex) correctCount += 1;
+        else incorrectCount += 1;
+      }
+    });
+
+    setSavingResult(true);
+    try {
+      const perQuestionSec = Math.max(5, Math.round(durationSeconds / Math.max(1, answeredItems.length)));
+      await onSaveMockResult({
+        title: `${exam} ${subjectScope === 'All' ? 'Full-Syllabus' : subjectScope} Mock (${questions.length} Qs)`,
+        exam,
+        subjectScope,
+        totalQuestions: questions.length,
+        correctCount,
+        incorrectCount,
+        unansweredCount,
+        durationSeconds,
+      });
+
+      await Promise.all(
+        answeredItems.map(({ q, selectedIndex }) =>
+          onRecordAttempt({
+            exam: q.exam,
+            subject: q.subject,
+            topic: q.topic,
+            difficulty: q.difficulty,
+            question: q.question,
+            options: q.options,
+            selectedIndex,
+            correctIndex: q.correctIndex,
+            explanation: q.explanation,
+            timeSeconds: perQuestionSec,
+          })
+        )
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Test scored, but saving history failed.');
+    } finally {
+      setSavingResult(false);
+    }
+  };
+
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(id);
+          if (!autoSubmittedRef.current) {
+            autoSubmittedRef.current = true;
+            void handleSubmit();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const summary = useMemo(() => {
+    let correct = 0;
+    let incorrect = 0;
+    let unanswered = 0;
+    questions.forEach((q, idx) => {
+      const sel = answers[idx];
+      if (sel === null || sel === undefined) unanswered += 1;
+      else if (sel === q.correctIndex) correct += 1;
+      else incorrect += 1;
+    });
+    const score = correct * 4 - incorrect;
+    const maxScore = questions.length * 4;
+    const accuracy = correct + incorrect > 0 ? Math.round((correct / (correct + incorrect)) * 100) : 0;
+    return { correct, incorrect, unanswered, score, maxScore, accuracy };
+  }, [questions, answers]);
+
+  const currentQuestion = questions[currentIdx];
+
+  if (phase === 'running' && currentQuestion) {
+    const answeredCount = answers.filter((a) => a !== null).length;
+    const markedCount = marked.filter(Boolean).length;
+    const lowTime = secondsLeft <= 60;
+
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border border-[#E2E8F0] bg-white px-5 py-3.5 rounded-lg">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#64748B]">
+              {exam} · {subjectScope === 'All' ? 'Mixed Subjects' : subjectScope} · +4 / −1 Marking
+            </p>
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
+              Question {currentIdx + 1} of {questions.length}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div
+              className={`flex items-center gap-1.5 font-mono text-base font-semibold tabular-nums ${
+                lowTime ? 'text-[#B91C1C]' : 'text-[#0F172A]'
+              }`}
+            >
+              <Timer className="h-4 w-4" />
+              {formatClock(secondsLeft)}
+            </div>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="whitespace-nowrap shrink-0 rounded-md bg-[#1D4ED8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E40AF] transition-colors"
+            >
+              Submit test
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
+          <div className="border border-[#E2E8F0] bg-white rounded-lg p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
+              <span className="inline-flex items-center gap-2">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: SUBJECT_COLORS[currentQuestion.subject] }}
+                />
+                {currentQuestion.subject} · {currentQuestion.topic}
+              </span>
+              <span className="font-mono text-[#64748B]">{currentQuestion.difficulty}</span>
+            </div>
+
+            <p className="text-base leading-relaxed text-[#0F172A]">{currentQuestion.question}</p>
+
+            <div className="space-y-2.5">
+              {currentQuestion.options.map((opt, idx) => {
+                const selected = answers[currentIdx] === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      setAnswers((prev) => {
+                        const next = [...prev];
+                        next[currentIdx] = idx;
+                        return next;
+                      })
+                    }
+                    className={`w-full text-left flex items-start gap-3 rounded-md border px-4 py-3 text-sm transition-colors ${
+                      selected
+                        ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#0F172A]'
+                        : 'border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border font-mono text-xs font-semibold ${
+                        selected
+                          ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                          : 'border-[#CBD5E1] text-[#475569]'
+                      }`}
+                    >
+                      {String.fromCharCode(65 + idx)}
+                    </span>
+                    <span className="leading-relaxed">{opt}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMarked((prev) => {
+                      const next = [...prev];
+                      next[currentIdx] = !next[currentIdx];
+                      return next;
+                    })
+                  }
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    marked[currentIdx]
+                      ? 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]'
+                      : 'border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  {marked[currentIdx] ? 'Marked for review' : 'Mark for review'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnswers((prev) => {
+                      const next = [...prev];
+                      next[currentIdx] = null;
+                      return next;
+                    })
+                  }
+                  className="whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                >
+                  Clear response
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentIdx === 0}
+                  onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                  className="whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={currentIdx === questions.length - 1}
+                  onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
+                  className="whitespace-nowrap shrink-0 rounded-md bg-[#0F172A] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1E293B] disabled:opacity-40"
+                >
+                  Next question
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <aside className="border border-[#E2E8F0] bg-white rounded-lg p-5 space-y-4 h-fit">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[#0F172A]">Question palette</h3>
+              <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+                {answeredCount}/{questions.length} answered · {markedCount} marked
+              </p>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              {questions.map((_, idx) => {
+                const isCurrent = idx === currentIdx;
+                const isAnswered = answers[idx] !== null;
+                const isMarked = marked[idx];
+
+                let cls = 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]';
+                if (isMarked) cls = 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]';
+                else if (isAnswered) cls = 'border-[#15803D] bg-[#DCFCE7] text-[#166534]';
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setCurrentIdx(idx)}
+                    className={`h-9 rounded-md border font-mono text-xs font-semibold tabular-nums transition-all ${cls} ${
+                      isCurrent ? 'ring-2 ring-[#1D4ED8] ring-offset-1' : ''
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]">
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border border-[#15803D] bg-[#DCFCE7]" />
+                <span>Answered</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border border-[#B45309] bg-[#FEF3C7]" />
+                <span>Marked for review</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border border-[#E2E8F0] bg-[#F8FAFC]" />
+                <span>Not answered</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'review') {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border border-[#E2E8F0] bg-white rounded-lg p-6">
+          <div>
+            <p className="text-xs font-medium text-[#64748B]">
+              {exam} · {subjectScope === 'All' ? 'Mixed Subjects' : subjectScope} · Time taken {formatClock(elapsedSeconds)}
+            </p>
+            <h2 className="font-display text-2xl font-bold text-[#0F172A] mt-1 tabular-nums">
+              {summary.score} / {summary.maxScore} marks
+            </h2>
+            <p className="text-xs text-[#64748B] mt-1">
+              {savingResult
+                ? 'Saving test result and updating topic analytics...'
+                : 'Answered questions have been logged to your analytics and Mistake Notebook.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPhase('setup')}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+          >
+            <RotateCcw className="h-4 w-4" />
+            New mock test
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E2E8F0] bg-white rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
+          <div className="p-4">
+            <p className="text-xs text-[#64748B]">Correct (+4)</p>
+            <p className="font-mono text-2xl font-semibold text-[#15803D] mt-1 tabular-nums">
+              {summary.correct}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-[#64748B]">Incorrect (−1)</p>
+            <p className="font-mono text-2xl font-semibold text-[#B91C1C] mt-1 tabular-nums">
+              {summary.incorrect}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-[#64748B]">Unanswered (0)</p>
+            <p className="font-mono text-2xl font-semibold text-[#475569] mt-1 tabular-nums">
+              {summary.unanswered}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-[#64748B]">Accuracy</p>
+            <p className="font-mono text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
+              {summary.accuracy}%
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#0F172A]">Solution review</h3>
+          {questions.map((q, idx) => {
+            const sel = answers[idx];
+            const isCorrect = sel === q.correctIndex;
+            const isSkipped = sel === null || sel === undefined;
+            return (
+              <div key={idx} className="border border-[#E2E8F0] bg-white rounded-lg p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-[#64748B]">
+                    Q{idx + 1} · {q.subject} · {q.topic}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      isSkipped ? 'text-[#64748B]' : isCorrect ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                    }`}
+                  >
+                    {isSkipped ? (
+                      'Skipped (0)'
+                    ) : isCorrect ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Correct (+4)
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="h-3.5 w-3.5" /> Incorrect (−1)
+                      </>
+                    )}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-[#0F172A] leading-relaxed">{q.question}</p>
+                <div className="grid gap-1.5 sm:grid-cols-2 text-xs">
+                  {q.options.map((opt, oi) => {
+                    const isRight = oi === q.correctIndex;
+                    const isChosen = oi === sel;
+                    return (
+                      <div
+                        key={oi}
+                        className={`rounded-md border px-3 py-2 ${
+                          isRight
+                            ? 'border-[#15803D] bg-[#F0FDF4] text-[#14532D] font-medium'
+                            : isChosen
+                            ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#7F1D1D]'
+                            : 'border-[#E2E8F0] text-[#475569]'
+                        }`}
+                      >
+                        <span className="font-mono font-semibold mr-1.5">{String.fromCharCode(65 + oi)}.</span>
+                        {opt}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs leading-relaxed text-[#475569] border-t border-[#E2E8F0] pt-3">
+                  <span className="font-semibold text-[#0F172A]">Explanation: </span>
+                  {q.explanation}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+        <div className="border border-[#E2E8F0] bg-white rounded-lg p-6 space-y-5">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
+              Configure timed mock test
+            </h2>
+            <p className="text-sm text-[#64748B] mt-1">
+              Simulates official +4 correct, −1 incorrect, 0 unanswered scoring with a question palette and solution review.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
+              <span>Exam</span>
+              <select
+                value={exam}
+                onChange={(e) => handleExamChange(e.target.value as ExamType)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value="JEE">JEE</option>
+                <option value="NEET">NEET</option>
+              </select>
+            </label>
+
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
+              <span>Subject scope</span>
+              <select
+                value={subjectScope}
+                onChange={(e) => setSubjectScope(e.target.value)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value="All">All subjects (mixed)</option>
+                {subjectOptions.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
+              <span>Question count</span>
+              <select
+                value={count}
+                onChange={(e) => handleCountChange(Number(e.target.value) as 5 | 10 | 15)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value={5}>5 questions (Quick check · 20 marks)</option>
+                <option value={10}>10 questions (Sectional · 40 marks)</option>
+                <option value={15}>15 questions (Mini mock · 60 marks)</option>
+              </select>
+            </label>
+
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
+              <span>Difficulty</span>
+              <select
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value="Foundation">Foundation</option>
+                <option value="Moderate">Moderate</option>
+                <option value="Exam Level">Exam Level</option>
+              </select>
+            </label>
+
+            <label className="space-y-1.5 text-xs font-medium text-[#475569] sm:col-span-2">
+              <span>Time limit (minutes)</span>
+              <input
+                type="number"
+                min={5}
+                max={180}
+                value={minutesLimit}
+                onChange={(e) => setMinutesLimit(Math.max(5, Math.min(180, Number(e.target.value) || 15)))}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] font-mono tabular-nums focus:border-[#1D4ED8] focus:outline-none"
+              />
+            </label>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#991B1B]">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleStartTest}
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#1D4ED8] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1E40AF] disabled:opacity-60 transition-colors"
+          >
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            {loading ? 'Generating exam paper...' : 'Start timed mock test'}
+          </button>
+        </div>
+
+        <div className="border border-[#E2E8F0] bg-white rounded-lg p-6 space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#0F172A]">Scoring rules & format</h3>
+          <div className="divide-y divide-[#E2E8F0] text-sm">
+            <div className="flex items-center justify-between py-2.5">
+              <span className="text-[#475569]">Correct answer</span>
+              <span className="font-mono font-semibold text-[#15803D] tabular-nums">+4 marks</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <span className="text-[#475569]">Incorrect answer</span>
+              <span className="font-mono font-semibold text-[#B91C1C] tabular-nums">−1 mark</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <span className="text-[#475569]">Unanswered / cleared</span>
+              <span className="font-mono font-semibold text-[#64748B] tabular-nums">0 marks</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <span className="text-[#475569]">Auto-sync</span>
+              <span className="text-xs font-medium text-[#0F172A]">Logs mistakes & accuracy</span>
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed text-[#64748B]">
+            Your timer runs continuously until submission or timeout. Answered questions feed directly into Weak Topics and the Mistake Notebook.
+          </p>
+        </div>
+      </div>
+
+      <section className="border border-[#E2E8F0] bg-white rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
+          <h3 className="font-display text-base font-semibold text-[#0F172A]">Recent mock results</h3>
+          <span className="text-xs font-mono text-[#64748B] tabular-nums">{mockResults.length} saved</span>
+        </div>
+
+        {mockResults.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm text-[#64748B]">
+            No mock tests submitted yet. Complete a timed paper above to track +4/−1 score progress.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#64748B]">
+                <tr>
+                  <th className="px-5 py-2.5">Test</th>
+                  <th className="px-4 py-2.5">Exam</th>
+                  <th className="px-4 py-2.5 text-right">Score</th>
+                  <th className="px-4 py-2.5 text-right">+4 / −1 / 0</th>
+                  <th className="px-5 py-2.5 text-right">Duration</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {mockResults.map((res) => (
+                  <tr key={res.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-5 py-3 font-medium text-[#0F172A]">{res.title}</td>
+                    <td className="px-4 py-3 text-xs text-[#475569]">{res.exam}</td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#0F172A] tabular-nums">
+                      {res.score} / {res.maxScore}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs text-[#475569] tabular-nums">
+                      <span className="text-[#15803D]">{res.correctCount}</span> /{' '}
+                      <span className="text-[#B91C1C]">{res.incorrectCount}</span> / {res.unansweredCount}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono text-xs text-[#64748B] tabular-nums">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {formatClock(res.durationSeconds)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
