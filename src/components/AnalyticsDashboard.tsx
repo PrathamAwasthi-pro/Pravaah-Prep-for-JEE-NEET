@@ -23,6 +23,7 @@ import {
 import {
   buildAccuracyTrend,
   buildDailyStudySeries,
+  buildOptimizationInsights,
   buildSubjectSummaries,
   computeWeeklyDelta,
 } from '../lib/analytics';
@@ -37,6 +38,7 @@ interface AnalyticsDashboardProps {
   topicStats: TopicStat[];
   onNavigate: (view: AppView) => void;
   onPracticeTopic: (exam: ExamType, subject: Subject, topic: string) => void;
+  onScheduleQuickRevision: (exam: ExamType, subject: Subject, topic: string, note: string) => Promise<void>;
   onToggleTask: (task: StudyTask) => Promise<void>;
   onLoadSampleData: () => Promise<void>;
   seeding: boolean;
@@ -50,6 +52,7 @@ export function AnalyticsDashboard({
   topicStats,
   onNavigate,
   onPracticeTopic,
+  onScheduleQuickRevision,
   onToggleTask,
   onLoadSampleData,
   seeding,
@@ -77,6 +80,17 @@ export function AnalyticsDashboard({
   const subjectSummaries = useMemo(
     () => buildSubjectSummaries(profile.examTrack, filteredLogs, filteredAttempts, tasks),
     [profile.examTrack, filteredLogs, filteredAttempts, tasks]
+  );
+  const insights = useMemo(
+    () =>
+      buildOptimizationInsights(
+        profile.examTrack,
+        profile.dailyTargetHours,
+        filteredLogs,
+        filteredAttempts,
+        filteredTopics
+      ),
+    [profile.examTrack, profile.dailyTargetHours, filteredLogs, filteredAttempts, filteredTopics]
   );
 
   const subjects = getSubjectsForTrack(profile.examTrack);
@@ -393,6 +407,63 @@ export function AnalyticsDashboard({
           )}
         </div>
       </section>
+
+      {/* Automated Data-Driven Study Optimization Insights */}
+      {insights.length > 0 && (
+        <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[#0F172A]">Recommended study adjustments</h2>
+              <p className="text-xs text-[#64748B]">Generated automatically from your accuracy rates, solve speed, and logged hours</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('doubt-solver')}
+              className="text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] whitespace-nowrap shrink-0"
+            >
+              Ask Doubt Solver
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#F1F5F9]">
+            {insights.map((item) => (
+              <div key={item.id} className="p-5 flex items-start justify-between gap-4 border-b border-[#F1F5F9] last:border-b-0 md:[&:nth-last-child(-n+2)]:border-b-0">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
+                    {item.severity === 'priority' && (
+                      <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
+                    )}
+                    {item.severity === 'caution' && (
+                      <Minus className="w-4 h-4 text-[#B45309] shrink-0" />
+                    )}
+                    {item.severity === 'positive' && (
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
+                    )}
+                    <span className="truncate">{item.title}</span>
+                  </p>
+                  <p className="text-xs text-[#475569] leading-relaxed">{item.detail}</p>
+                </div>
+                {item.actionLabel && item.actionType && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (item.actionType === 'practice' && item.exam && item.subject && item.topic) {
+                        onPracticeTopic(item.exam, item.subject, item.topic);
+                      } else if (item.actionType === 'schedule' && item.exam && item.subject && item.topic) {
+                        onScheduleQuickRevision(item.exam, item.subject, item.topic, item.detail);
+                      } else {
+                        onNavigate('study-log');
+                      }
+                    }}
+                    className="text-xs font-semibold text-[#1D4ED8] hover:text-[#1E40AF] whitespace-nowrap shrink-0 pt-0.5"
+                  >
+                    {item.actionLabel}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Bottom Row: Subject Mastery Table + Priority Weak Topics & Today's Tasks */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">

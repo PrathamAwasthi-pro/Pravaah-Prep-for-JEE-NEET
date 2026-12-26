@@ -3,25 +3,34 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   CalendarCheck2,
   Clock,
   Loader2,
   LogOut,
   Menu,
   MessageSquareText,
+  Trophy,
   X,
 } from 'lucide-react';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AuthScreen } from './components/AuthScreen';
+import { DoubtSolverView } from './components/DoubtSolverView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PeerLeaderboardView } from './components/PeerLeaderboardView';
 import { QuizChatbot } from './components/QuizChatbot';
 import { StudyLogView } from './components/StudyLogView';
 import { StudyPlanner } from './components/StudyPlanner';
 import { WeakTopicsView } from './components/WeakTopicsView';
-import { buildTopicDiagnostics } from './lib/analytics';
+import {
+  buildTopicDiagnostics,
+  computePreparationProgressScore,
+  computeWeeklyDelta,
+} from './lib/analytics';
 import { toLocalDateKey, type ExamTrack, type ExamType, type Subject } from './lib/curriculum';
 import { auth, googleProvider } from './lib/firebase';
 import {
+  buildDisplayLabelForPrivacy,
   clearChatMessages,
   createStudyLog,
   createStudyTask,
@@ -33,6 +42,7 @@ import {
   loadSamplePrepData,
   recordQuizAttempt,
   saveChatMessage,
+  syncLeaderboardEntry,
   toggleStudyTaskStatus,
   updateStudyTaskDetails,
   updateUserProfile,
@@ -40,6 +50,7 @@ import {
 import type {
   AppView,
   ChatMessage,
+  LeaderboardPrivacyMode,
   QuizAttempt,
   StudyLog,
   StudyTask,
@@ -49,18 +60,22 @@ import type {
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: typeof BarChart3 }> = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+  { id: 'doubt-solver', label: 'Doubt Solver', icon: BookOpen },
   { id: 'quiz', label: 'Quiz Chatbot', icon: MessageSquareText },
   { id: 'planner', label: 'Study Planner', icon: CalendarCheck2 },
   { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
   { id: 'study-log', label: 'Study Log', icon: Clock },
+  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
 ];
 
 const VIEW_TITLES: Record<AppView, string> = {
   dashboard: 'Analytics Dashboard',
+  'doubt-solver': 'AI Doubt Solver',
   quiz: 'Quiz Chatbot',
   planner: 'Study Planner',
   'weak-topics': 'Weak Topics',
   'study-log': 'Study Log',
+  leaderboard: 'Peer Leaderboard',
 };
 
 function AppContent() {
@@ -90,13 +105,69 @@ function AppContent() {
     }, 2800);
   }, []);
 
-  const refreshWorkspace = useCallback(async (uid: string) => {
-    const data = await fetchUserWorkspace(uid);
-    setTasks(data.tasks);
-    setLogs(data.logs);
-    setAttempts(data.attempts);
-    setMessages(data.messages);
-  }, []);
+  const syncBoardIfOptedIn = useCallback(
+    async (
+      prof: UserProfile,
+      nextTasks: StudyTask[],
+      nextLogs: StudyLog[],
+      nextAttempts: QuizAttempt[]
+    ) => {
+      const mode = prof.leaderboardMode ?? 'hidden';
+      if (mode === 'hidden') return;
+      const today = toLocalDateKey();
+      const weekly = computeWeeklyDelta(nextLogs);
+      const todayHours = Number(
+        nextLogs.filter((l) => l.date === today).reduce((s, l) => s + l.hours, 0).toFixed(1)
+      );
+      const quizAccuracy =
+        nextAttempts.length > 0
+          ? Math.round((nextAttempts.filter((a) => a.isCorrect).length / nextAttempts.length) * 100)
+          : 0;
+      const tasksCompleted = nextTasks.filter((t) => t.status === 'completed').length;
+      const progressScore = computePreparationProgressScore(
+        weekly.thisWeekHours,
+        prof.dailyTargetHours,
+        nextAttempts.length > 0 ? quizAccuracy : null,
+        tasksCompleted,
+        nextTasks.length
+      );
+      try {
+        await syncLeaderboardEntry(prof.uid, {
+          displayLabel: buildDisplayLabelForPrivacy(
+            prof.uid,
+            prof.displayName,
+            mode,
+            prof.leaderboardAlias
+          ),
+          privacyMode: mode,
+          examTrack: prof.examTrack,
+          dailyHours: todayHours,
+          weeklyHours: weekly.thisWeekHours,
+          quizAccuracy,
+          questionsSolved: nextAttempts.length,
+          tasksCompleted,
+          progressScore,
+        });
+      } catch {
+        // Non-blocking background sync
+      }
+    },
+    []
+  );
+
+  const refreshWorkspace = useCallback(
+    async (uid: string, syncProfile?: UserProfile | null) => {
+      const data = await fetchUserWorkspace(uid);
+      setTasks(data.tasks);
+      setLogs(data.logs);
+      setAttempts(data.attempts);
+      setMessages(data.messages);
+      if (syncProfile) {
+        void syncBoardIfOptedIn(syncProfile, data.tasks, data.logs, data.attempts);
+      }
+    },
+    [syncBoardIfOptedIn]
+  );
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -146,8 +217,10 @@ function AppContent() {
 
   const handleUpdateTrack = async (nextTrack: ExamTrack) => {
     if (!user || !profile || profile.examTrack === nextTrack) return;
-    setProfile({ ...profile, examTrack: nextTrack });
+    const updated = { ...profile, examTrack: nextTrack };
+    setProfile(updated);
     await updateUserProfile(user.uid, { examTrack: nextTrack });
+    void syncBoardIfOptedIn(updated, tasks, logs, attempts);
     showToast(`Switched exam track to ${nextTrack}`);
   };
 
@@ -155,8 +228,16 @@ function AppContent() {
     if (!user || !profile) return;
     const nextHours = Math.max(1, Math.min(14, Number((profile.dailyTargetHours + delta).toFixed(1))));
     if (nextHours === profile.dailyTargetHours) return;
-    setProfile({ ...profile, dailyTargetHours: nextHours });
+    const updated = { ...profile, dailyTargetHours: nextHours };
+    setProfile(updated);
     await updateUserProfile(user.uid, { dailyTargetHours: nextHours });
+    void syncBoardIfOptedIn(updated, tasks, logs, attempts);
+  };
+
+  const handleSavePrivacy = async (mode: LeaderboardPrivacyMode, alias: string) => {
+    if (!user || !profile) return;
+    await updateUserProfile(user.uid, { leaderboardMode: mode, leaderboardAlias: alias });
+    setProfile({ ...profile, leaderboardMode: mode, leaderboardAlias: alias });
   };
 
   const handleLoadSampleData = async () => {
@@ -164,8 +245,9 @@ function AppContent() {
     setSeeding(true);
     try {
       await loadSamplePrepData(user.uid, profile.examTrack);
-      setProfile({ ...profile, sampleDataLoaded: true });
-      await refreshWorkspace(user.uid);
+      const updated = { ...profile, sampleDataLoaded: true };
+      setProfile(updated);
+      await refreshWorkspace(user.uid, updated);
       showToast('Sample study schedule, logs, and quizzes loaded');
     } finally {
       setSeeding(false);
@@ -184,25 +266,41 @@ function AppContent() {
 
   const handleToggleTask = async (task: StudyTask) => {
     if (!user) return;
-    const nextStatus = task.status === 'completed' ? 'pending' : 'completed';
-    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
+    const nextStatus: StudyTask['status'] = task.status === 'completed' ? 'pending' : 'completed';
+    const nextTasks = tasks.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t));
+    setTasks(nextTasks);
     await toggleStudyTaskStatus(user.uid, task.id, nextStatus);
+    if (profile) void syncBoardIfOptedIn(profile, nextTasks, logs, attempts);
   };
 
-  const handleScheduleRevision = async (stat: TopicStat) => {
+  const handleScheduleQuickRevision = async (
+    exam: ExamType,
+    subject: Subject,
+    topic: string,
+    note: string
+  ) => {
     if (!user) return;
     await createStudyTask(user.uid, {
-      title: `Targeted revision: ${stat.topic}`,
-      exam: stat.exam,
-      subject: stat.subject,
-      topic: stat.topic,
+      title: `Targeted revision: ${topic}`,
+      exam,
+      subject,
+      topic,
       plannedDate: toLocalDateKey(),
       durationMinutes: 60,
       priority: 'High',
-      notes: `Accuracy currently ${stat.accuracy}% (${stat.correct}/${stat.total}). Review formulas and retry missed concepts.`,
+      notes: note,
     });
-    await refreshWorkspace(user.uid);
-    showToast(`Added revision task for ${stat.topic}`);
+    await refreshWorkspace(user.uid, profile);
+    showToast(`Added revision task for ${topic}`);
+  };
+
+  const handleScheduleRevision = async (stat: TopicStat) => {
+    await handleScheduleQuickRevision(
+      stat.exam,
+      stat.subject,
+      stat.topic,
+      `Accuracy currently ${stat.accuracy}% (${stat.correct}/${stat.total}). Review formulas and retry missed concepts.`
+    );
   };
 
   if (!authReady) {
@@ -247,6 +345,17 @@ function AppContent() {
           className="px-4 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           Open planner
+        </button>
+      );
+    }
+    if (activeView === 'quiz') {
+      return (
+        <button
+          type="button"
+          onClick={() => setActiveView('doubt-solver')}
+          className="px-4 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          Ask doubt
         </button>
       );
     }
@@ -453,9 +562,20 @@ function AppContent() {
               topicStats={topicStats}
               onNavigate={setActiveView}
               onPracticeTopic={handlePracticeTopic}
+              onScheduleQuickRevision={handleScheduleQuickRevision}
               onToggleTask={handleToggleTask}
               onLoadSampleData={handleLoadSampleData}
               seeding={seeding}
+            />
+          ) : activeView === 'doubt-solver' ? (
+            <DoubtSolverView
+              topicStats={topicStats}
+              onPracticeTopic={handlePracticeTopic}
+              onScheduleRevision={handleScheduleQuickRevision}
+              onSaveDoubtSummary={async (input) => {
+                await saveChatMessage(user.uid, input);
+                await refreshWorkspace(user.uid);
+              }}
             />
           ) : activeView === 'quiz' ? (
             <QuizChatbot
@@ -466,7 +586,7 @@ function AppContent() {
               weakTopics={weakTopics}
               onRecordAttempt={async (input) => {
                 await recordQuizAttempt(user.uid, input);
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
               }}
               onSaveChatMessage={async (input) => {
                 await saveChatMessage(user.uid, input);
@@ -489,17 +609,17 @@ function AppContent() {
               openNewTrigger={newTaskTrigger}
               onCreateTask={async (input) => {
                 await createStudyTask(user.uid, input);
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
                 showToast('Study task saved');
               }}
               onCreateTasksBatch={async (items) => {
                 await createStudyTasksBatch(user.uid, items);
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
                 showToast(`Saved ${items.length} study blocks to planner`);
               }}
               onUpdateTask={async (taskId, patch) => {
                 await updateStudyTaskDetails(user.uid, taskId, patch);
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
                 showToast('Study task updated');
               }}
               onToggleTask={handleToggleTask}
@@ -517,7 +637,7 @@ function AppContent() {
                   hours: Number((task.durationMinutes / 60).toFixed(2)),
                   notes: `Completed task: ${task.title}`,
                 });
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
                 showToast(`Logged ${(task.durationMinutes / 60).toFixed(1)}h to study log`);
               }}
             />
@@ -529,13 +649,21 @@ function AppContent() {
               onScheduleRevision={handleScheduleRevision}
               onOpenQuiz={() => setActiveView('quiz')}
             />
+          ) : activeView === 'leaderboard' ? (
+            <PeerLeaderboardView
+              profile={profile}
+              logs={logs}
+              attempts={attempts}
+              tasks={tasks}
+              onSavePrivacy={handleSavePrivacy}
+            />
           ) : (
             <StudyLogView
               profile={profile}
               logs={logs}
               onCreateLog={async (input) => {
                 await createStudyLog(user.uid, input);
-                await refreshWorkspace(user.uid);
+                await refreshWorkspace(user.uid, profile);
                 showToast(`Logged ${input.hours.toFixed(1)}h of ${input.subject}`);
               }}
               onDeleteLog={async (logId) => {

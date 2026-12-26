@@ -199,3 +199,119 @@ export function computeWeeklyDelta(logs: StudyLog[]): {
 
   return { thisWeekHours: thisWeek, prevWeekHours: prevWeek, dailyAvg, deltaPct };
 }
+
+export function computePreparationProgressScore(
+  weeklyHours: number,
+  dailyTargetHours: number,
+  quizAccuracy: number | null,
+  tasksCompleted: number,
+  totalTasks: number
+): number {
+  const targetWeekly = Math.max(7, dailyTargetHours * 7);
+  const consistencyScore = Math.min(100, (weeklyHours / targetWeekly) * 100);
+  const accuracyScore = quizAccuracy ?? 0;
+  const taskScore = totalTasks > 0 ? Math.min(100, (tasksCompleted / totalTasks) * 100) : Math.min(100, tasksCompleted * 10);
+  const weighted = consistencyScore * 0.4 + accuracyScore * 0.4 + taskScore * 0.2;
+  return Number(Math.max(0, Math.min(100, weighted)).toFixed(1));
+}
+
+export interface OptimizationInsight {
+  id: string;
+  severity: 'priority' | 'caution' | 'positive';
+  title: string;
+  detail: string;
+  actionLabel?: string;
+  actionType?: 'practice' | 'schedule' | 'log';
+  exam?: 'JEE' | 'NEET';
+  subject?: Subject;
+  topic?: string;
+}
+
+export function buildOptimizationInsights(
+  track: ExamTrack,
+  dailyTargetHours: number,
+  logs: StudyLog[],
+  attempts: QuizAttempt[],
+  topicStats: TopicStat[]
+): OptimizationInsight[] {
+  const insights: OptimizationInsight[] = [];
+  const today = toLocalDateKey();
+  const subjects = getSubjectsForTrack(track);
+  const weekly = computeWeeklyDelta(logs);
+
+  const weakTopics = topicStats.filter((t) => t.status === 'Weak');
+  if (weakTopics.length > 0) {
+    const worst = weakTopics[0];
+    insights.push({
+      id: `weak-${worst.key}`,
+      severity: 'priority',
+      title: `Priority gap: ${worst.topic} (${worst.accuracy}% accuracy)`,
+      detail: `You answered ${worst.correct}/${worst.total} correctly in ${worst.exam} ${worst.subject}. Schedule a 60-min focused revision block and drill 5 concept MCQs before moving ahead.`,
+      actionLabel: 'Drill topic',
+      actionType: 'practice',
+      exam: worst.exam,
+      subject: worst.subject,
+      topic: worst.topic,
+    });
+  }
+
+  // Slowest topic warning (avg solve time > 90s)
+  const slowTopics = [...topicStats]
+    .filter((t) => t.total >= 2 && t.avgTimeSeconds >= 90)
+    .sort((a, b) => b.avgTimeSeconds - a.avgTimeSeconds);
+  if (slowTopics.length > 0) {
+    const slow = slowTopics[0];
+    insights.push({
+      id: `slow-${slow.key}`,
+      severity: 'caution',
+      title: `Pacing alert: ${slow.topic} (${slow.avgTimeSeconds}s avg/question)`,
+      detail: `Average solve time exceeds 90s in ${slow.subject}. Practice shortcut methods and timed sets to protect exam speed.`,
+      actionLabel: 'Schedule drill',
+      actionType: 'schedule',
+      exam: slow.exam,
+      subject: slow.subject,
+      topic: slow.topic,
+    });
+  }
+
+  // Neglected subject over last 7 days
+  const weekStart = addDays(today, -6);
+  const weekLogs = logs.filter((l) => l.date >= weekStart && l.date <= today);
+  if (weekLogs.length > 0) {
+    const hoursBySubj = subjects.map((s) => ({
+      subject: s,
+      hours: weekLogs.filter((l) => l.subject === s).reduce((sum, l) => sum + l.hours, 0),
+    }));
+    const neglected = hoursBySubj.sort((a, b) => a.hours - b.hours)[0];
+    if (neglected && neglected.hours < dailyTargetHours * 0.6) {
+      insights.push({
+        id: `balance-${neglected.subject}`,
+        severity: 'caution',
+        title: `Subject balance: ${neglected.subject} has ${neglected.hours.toFixed(1)}h this week`,
+        detail: `Allocate at least one dedicated block to ${neglected.subject} in the next 48 hours to avoid last-week backlogs.`,
+        actionLabel: 'Log hours',
+        actionType: 'log',
+      });
+    }
+  }
+
+  // Positive momentum check
+  if (weekly.dailyAvg >= dailyTargetHours && logs.length > 0) {
+    insights.push({
+      id: 'pace-positive',
+      severity: 'positive',
+      title: `Target pace met: ${weekly.dailyAvg.toFixed(1)}h/day average`,
+      detail: `Your 7-day rolling average meets or beats your ${dailyTargetHours}h daily goal. Keep consolidating strong chapters with spaced mock reviews.`,
+    });
+  } else if (attempts.length >= 4 && topicStats.some((t) => t.status === 'Strong')) {
+    const strongest = [...topicStats].sort((a, b) => b.accuracy - a.accuracy)[0];
+    insights.push({
+      id: `strong-${strongest.key}`,
+      severity: 'positive',
+      title: `Stronghold: ${strongest.topic} (${strongest.accuracy}%)`,
+      detail: `Maintain accuracy in ${strongest.subject} with a quick weekly mixed quiz while redirecting study hours toward weak areas.`,
+    });
+  }
+
+  return insights.slice(0, 4);
+}

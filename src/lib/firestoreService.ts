@@ -24,7 +24,15 @@ import {
   type TaskStatus,
 } from './curriculum';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import type { ChatMessage, QuizAttempt, StudyLog, StudyTask, UserProfile } from './types';
+import type {
+  ChatMessage,
+  LeaderboardEntry,
+  LeaderboardPublicPrivacy,
+  QuizAttempt,
+  StudyLog,
+  StudyTask,
+  UserProfile,
+} from './types';
 
 function sanitizeString(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
@@ -66,7 +74,12 @@ export async function ensureUserProfile(
 
 export async function updateUserProfile(
   uid: string,
-  patch: Partial<Pick<UserProfile, 'displayName' | 'examTrack' | 'dailyTargetHours' | 'targetExamDate'>>
+  patch: Partial<
+    Pick<
+      UserProfile,
+      'displayName' | 'examTrack' | 'dailyTargetHours' | 'targetExamDate' | 'leaderboardMode' | 'leaderboardAlias'
+    >
+  >
 ): Promise<void> {
   const path = `users/${uid}`;
   const ref = doc(db, 'users', uid);
@@ -84,6 +97,12 @@ export async function updateUserProfile(
   }
   if (patch.targetExamDate !== undefined && FIELD_LIMITS.datePattern.test(patch.targetExamDate)) {
     updatePayload.targetExamDate = patch.targetExamDate;
+  }
+  if (patch.leaderboardMode !== undefined) {
+    updatePayload.leaderboardMode = patch.leaderboardMode;
+  }
+  if (patch.leaderboardAlias !== undefined) {
+    updatePayload.leaderboardAlias = sanitizeString(patch.leaderboardAlias, 40);
   }
   try {
     await updateDoc(ref, updatePayload);
@@ -577,3 +596,113 @@ export async function loadSamplePrepData(uid: string, track: ExamTrack): Promise
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
+
+// ------------------------------------------------------------------
+// Opt-in PII-free Peer Leaderboard helpers (/leaderboard/{uid})
+// ------------------------------------------------------------------
+export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
+  const path = 'leaderboard';
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'leaderboard'),
+        where('privacyMode', 'in', ['anonymous', 'pseudonym', 'public']),
+        limit(50)
+      )
+    );
+    return snap.docs
+      .map((d) => d.data() as LeaderboardEntry)
+      .sort((a, b) => b.progressScore - a.progressScore || b.weeklyHours - a.weeklyHours);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export function buildDisplayLabelForPrivacy(
+  uid: string,
+  displayName: string,
+  mode: LeaderboardPublicPrivacy,
+  alias?: string
+): string {
+  if (mode === 'anonymous') {
+    const suffix = uid.slice(-4).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+    return `Aspirant #${suffix}`;
+  }
+  if (mode === 'pseudonym') {
+    const cleanAlias = (alias || '').trim().slice(0, 40);
+    if (cleanAlias) return cleanAlias;
+    return `Scholar ${uid.slice(-3).toUpperCase()}`;
+  }
+  const firstWord = (displayName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  return firstWord.slice(0, 40);
+}
+
+export async function syncLeaderboardEntry(
+  uid: string,
+  input: {
+    displayLabel: string;
+    privacyMode: LeaderboardPublicPrivacy;
+    examTrack: ExamTrack;
+    dailyHours: number;
+    weeklyHours: number;
+    quizAccuracy: number;
+    questionsSolved: number;
+    tasksCompleted: number;
+    progressScore: number;
+  }
+): Promise<void> {
+  const path = `leaderboard/${uid}`;
+  const ref = doc(db, 'leaderboard', uid);
+  const cleanPayload = {
+    uid,
+    displayLabel: sanitizeString(input.displayLabel, 40) || 'Aspirant',
+    privacyMode: input.privacyMode,
+    examTrack: input.examTrack,
+    dailyHours: Number(Math.max(0, Math.min(24, input.dailyHours)).toFixed(1)),
+    weeklyHours: Number(Math.max(0, Math.min(168, input.weeklyHours)).toFixed(1)),
+    quizAccuracy: Number(Math.max(0, Math.min(100, input.quizAccuracy)).toFixed(1)),
+    questionsSolved: Math.max(0, Math.min(100000, Math.round(input.questionsSolved))),
+    tasksCompleted: Math.max(0, Math.min(100000, Math.round(input.tasksCompleted))),
+    progressScore: Number(Math.max(0, Math.min(100, input.progressScore)).toFixed(1)),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        displayLabel: cleanPayload.displayLabel,
+        privacyMode: cleanPayload.privacyMode,
+        examTrack: cleanPayload.examTrack,
+        dailyHours: cleanPayload.dailyHours,
+        weeklyHours: cleanPayload.weeklyHours,
+        quizAccuracy: cleanPayload.quizAccuracy,
+        questionsSolved: cleanPayload.questionsSolved,
+        tasksCompleted: cleanPayload.tasksCompleted,
+        progressScore: cleanPayload.progressScore,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...cleanPayload,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function removeLeaderboardEntry(uid: string): Promise<void> {
+  const path = `leaderboard/${uid}`;
+  try {
+    const ref = doc(db, 'leaderboard', uid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await deleteDoc(ref);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+

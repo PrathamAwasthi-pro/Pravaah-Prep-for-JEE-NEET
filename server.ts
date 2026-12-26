@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '8mb' }));
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -299,6 +299,125 @@ app.post('/api/planner/generate', async (req, res) => {
     });
 
     res.json({ tasks: sanitized });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const DoubtSolveSchema = z.object({
+  exam: z.enum(['JEE', 'NEET']),
+  subject: z.enum(['Physics', 'Chemistry', 'Mathematics', 'Biology']),
+  topic: z.string().max(100).default('General'),
+  proficiencyLevel: z.enum(['Foundation', 'Intermediate', 'Advanced']),
+  questionText: z.string().max(2500).default(''),
+  imageBase64: z.string().max(6_500_000).optional(),
+  imageMimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']).optional(),
+});
+
+app.post('/api/doubt/solve', async (req, res) => {
+  const parsed = DoubtSolveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid doubt-solver request parameters.' });
+    return;
+  }
+
+  const { exam, subject, topic, proficiencyLevel, questionText, imageBase64, imageMimeType } = parsed.data;
+  if (!questionText.trim() && !imageBase64) {
+    res.status(400).json({ error: 'Provide a textbook question or upload an image of the problem.' });
+    return;
+  }
+
+  const levelGuidance =
+    proficiencyLevel === 'Foundation'
+      ? 'Explain from first principles using simple intuition, explicit algebraic steps, and zero skipped manipulations. Define every symbol used.'
+      : proficiencyLevel === 'Intermediate'
+      ? 'Give a balanced exam-ready derivation referencing the governing theorem/NCERT law, clean intermediate steps, and unit/sign checks.'
+      : 'Use concise, high-rigor exam reasoning highlighting elegant shortcuts, symmetry arguments, boundary checks, and tricky multi-concept traps.';
+
+  try {
+    const ai = getGeminiClient();
+    const promptText = `You are a senior ${exam} mentor clearing a student doubt in ${subject} (chapter focus: ${topic}).
+Target proficiency level: ${proficiencyLevel}.
+Instruction: ${levelGuidance}
+${questionText.trim() ? `Student question text:\n${questionText.trim()}` : 'Carefully transcribe and parse the textbook question shown in the attached image.'}
+Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, ≥, μ, λ, Ω) instead of raw LaTeX dollar signs or backslashes.`;
+
+    const inputPayload =
+      imageBase64 && imageMimeType
+        ? [
+            {
+              type: 'image' as const,
+              mime_type: imageMimeType,
+              data: imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, ''),
+            },
+            {
+              type: 'text' as const,
+              text: promptText,
+            },
+          ]
+        : promptText;
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction:
+        'You are an accurate JEE & NEET doubt-clearing faculty member. Carefully verify every numerical calculation, sign convention, unit conversion, and NCERT fact before answering. Return strictly valid JSON matching the requested schema.',
+      input: inputPayload,
+      store: false,
+      generation_config: { thinking_level: 'medium' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            parsedQuestion: { type: 'string', description: 'Cleanly restated or transcribed problem statement.' },
+            concept: { type: 'string', description: 'Primary chapter theorem, principle, or NCERT concept applied.' },
+            givenAndGoal: { type: 'string', description: 'Extracted given quantities/conditions and what must be found.' },
+            steps: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Ordered 3 to 7 clear conceptual breakdown steps adapted to proficiencyLevel.',
+            },
+            finalAnswer: { type: 'string', description: 'Exact final answer with units or correct option/statement.' },
+            commonTrap: { type: 'string', description: 'One frequent mistake or misconception students make on this problem.' },
+            keyTakeaway: { type: 'string', description: 'Single crisp revision formula or rule to remember.' },
+          },
+          required: [
+            'parsedQuestion',
+            'concept',
+            'givenAndGoal',
+            'steps',
+            'finalAnswer',
+            'commonTrap',
+            'keyTakeaway',
+          ],
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim();
+    if (!rawText) {
+      res.status(502).json({ error: 'Received empty response from Gemini API.' });
+      return;
+    }
+
+    const data = JSON.parse(rawText);
+    if (!Array.isArray(data.steps) || data.steps.length === 0) {
+      res.status(502).json({ error: 'Solution breakdown did not return valid steps.' });
+      return;
+    }
+
+    res.json({
+      parsedQuestion: String(data.parsedQuestion || questionText).slice(0, 1200),
+      concept: String(data.concept || topic).slice(0, 400),
+      givenAndGoal: String(data.givenAndGoal || '').slice(0, 600),
+      steps: data.steps.slice(0, 8).map((s: unknown) => String(s).slice(0, 800)),
+      finalAnswer: String(data.finalAnswer || '').slice(0, 400),
+      commonTrap: String(data.commonTrap || '').slice(0, 400),
+      keyTakeaway: String(data.keyTakeaway || '').slice(0, 400),
+      proficiencyLevel,
+    });
   } catch (err) {
     const mapped = mapGeminiError(err);
     res.status(mapped.status).json({ error: mapped.message });

@@ -8,6 +8,10 @@ import type {
   TaskStatus,
 } from './curriculum';
 
+export type LeaderboardPrivacyMode = 'hidden' | 'anonymous' | 'pseudonym' | 'public';
+export type LeaderboardPublicPrivacy = 'anonymous' | 'pseudonym' | 'public';
+export type ProficiencyLevel = 'Foundation' | 'Intermediate' | 'Advanced';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
@@ -15,8 +19,36 @@ export interface UserProfile {
   dailyTargetHours: number;
   targetExamDate?: string;
   sampleDataLoaded: boolean;
+  leaderboardMode?: LeaderboardPrivacyMode;
+  leaderboardAlias?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+}
+
+export interface LeaderboardEntry {
+  uid: string;
+  displayLabel: string;
+  privacyMode: LeaderboardPublicPrivacy;
+  examTrack: ExamTrack;
+  dailyHours: number;
+  weeklyHours: number;
+  quizAccuracy: number;
+  questionsSolved: number;
+  tasksCompleted: number;
+  progressScore: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface DoubtBreakdown {
+  parsedQuestion: string;
+  concept: string;
+  givenAndGoal: string;
+  steps: string[];
+  finalAnswer: string;
+  commonTrap: string;
+  keyTakeaway: string;
+  proficiencyLevel: ProficiencyLevel;
 }
 
 export interface StudyTask {
@@ -109,4 +141,4 @@ export interface GeneratedPlanTask {
   notes: string;
 }
 
-export type AppView = 'dashboard' | 'quiz' | 'planner' | 'weak-topics' | 'study-log';
+export type AppView = 'dashboard' | 'doubt-solver' | 'quiz' | 'planner' | 'weak-topics' | 'study-log' | 'leaderboard';

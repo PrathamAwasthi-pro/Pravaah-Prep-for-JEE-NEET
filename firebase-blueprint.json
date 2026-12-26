@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private student profile containing exam track preference and daily study hour targets.",
+      "description": "Private student profile containing exam track preference, daily study hour targets, and leaderboard privacy settings.",
       "type": "object",
       "properties": {
         "uid": {
@@ -37,6 +37,16 @@
           "type": "boolean",
           "description": "Flag ensuring optional sample data seeding runs at most once."
         },
+        "leaderboardMode": {
+          "type": "string",
+          "enum": ["hidden", "anonymous", "pseudonym", "public"],
+          "description": "User privacy preference for peer leaderboard participation."
+        },
+        "leaderboardAlias": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional pseudonym displayed on the peer leaderboard."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -49,6 +59,72 @@
         }
       },
       "required": ["uid", "displayName", "examTrack", "dailyTargetHours", "sampleDataLoaded", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Opt-in, PII-free peer comparison record containing anonymized/pseudonymous display label and aggregated prep metrics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "privacyMode": {
+          "type": "string",
+          "enum": ["anonymous", "pseudonym", "public"]
+        },
+        "examTrack": {
+          "type": "string",
+          "enum": ["JEE", "NEET", "Both"]
+        },
+        "dailyHours": {
+          "type": "number"
+        },
+        "weeklyHours": {
+          "type": "number"
+        },
+        "quizAccuracy": {
+          "type": "number"
+        },
+        "questionsSolved": {
+          "type": "integer"
+        },
+        "tasksCompleted": {
+          "type": "integer"
+        },
+        "progressScore": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayLabel",
+        "privacyMode",
+        "examTrack",
+        "dailyHours",
+        "weeklyHours",
+        "quizAccuracy",
+        "questionsSolved",
+        "tasksCompleted",
+        "progressScore",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "StudyTask": {
       "title": "StudyTask",
@@ -253,6 +329,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-isolated student profile document."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Opt-in, PII-free peer comparison leaderboard entries readable by authenticated students."
     },
     "/users/{userId}/studyTasks/{taskId}": {
       "schema": { "$ref": "#/entities/StudyTask" },
