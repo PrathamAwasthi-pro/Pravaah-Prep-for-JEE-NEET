@@ -1,0 +1,6 @@
+{
+  "name": "Pravaah Prep",
+  "description": "AI-powered JEE & NEET study companion with an interactive quiz chatbot, personalized study planner, daily study hour tracking, and weak-topic analytics dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

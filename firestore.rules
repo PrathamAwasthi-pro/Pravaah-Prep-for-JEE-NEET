@@ -1,0 +1,293 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global hardened helper primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidExam(e) {
+      return e == 'JEE' || e == 'NEET';
+    }
+
+    function isValidExamTrack(t) {
+      return t == 'JEE' || t == 'NEET' || t == 'Both';
+    }
+
+    function isValidSubject(s) {
+      return s == 'Physics' || s == 'Chemistry' || s == 'Mathematics' || s == 'Biology';
+    }
+
+    function isValidPriority(p) {
+      return p == 'High' || p == 'Medium' || p == 'Low';
+    }
+
+    function isValidTaskStatus(st) {
+      return st == 'pending' || st == 'completed';
+    }
+
+    function isValidDifficulty(df) {
+      return df == 'Foundation' || df == 'Moderate' || df == 'Exam Level';
+    }
+
+    function profileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ------------------------------------------------------------------
+    // Entity validation blueprints (no existing()/diff() inside helpers)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'examTrack', 'dailyTargetHours', 'sampleDataLoaded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'examTrack', 'dailyTargetHours', 'targetExamDate', 'sampleDataLoaded', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidExamTrack(data.examTrack)
+        && data.dailyTargetHours is number && data.dailyTargetHours >= 0.5 && data.dailyTargetHours <= 16
+        && (!('targetExamDate' in data) || isValidDateString(data.targetExamDate))
+        && data.sampleDataLoaded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'exam', 'subject', 'topic', 'plannedDate', 'durationMinutes', 'priority', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'exam', 'subject', 'topic', 'plannedDate', 'durationMinutes', 'priority', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidExam(data.exam)
+        && isValidSubject(data.subject)
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100
+        && isValidDateString(data.plannedDate)
+        && data.durationMinutes is int && data.durationMinutes >= 10 && data.durationMinutes <= 480
+        && isValidPriority(data.priority)
+        && isValidTaskStatus(data.status)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyLog(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'exam', 'subject', 'topic', 'hours', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'exam', 'subject', 'topic', 'hours', 'notes', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidDateString(data.date)
+        && isValidExam(data.exam)
+        && isValidSubject(data.subject)
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100
+        && data.hours is number && data.hours >= 0.1 && data.hours <= 16
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.keys().hasAll(['ownerId', 'exam', 'subject', 'topic', 'difficulty', 'question', 'options', 'selectedIndex', 'correctIndex', 'isCorrect', 'explanation', 'timeSeconds', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'exam', 'subject', 'topic', 'difficulty', 'question', 'options', 'selectedIndex', 'correctIndex', 'isCorrect', 'explanation', 'timeSeconds', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidExam(data.exam)
+        && isValidSubject(data.subject)
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100
+        && isValidDifficulty(data.difficulty)
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 1000
+        && data.options is list && data.options.size() == 4
+        && data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 300
+        && data.options[1] is string && data.options[1].size() >= 1 && data.options[1].size() <= 300
+        && data.options[2] is string && data.options[2].size() >= 1 && data.options[2].size() <= 300
+        && data.options[3] is string && data.options[3].size() >= 1 && data.options[3].size() <= 300
+        && data.selectedIndex is int && data.selectedIndex >= 0 && data.selectedIndex <= 3
+        && data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3
+        && data.isCorrect is bool
+        && data.isCorrect == (data.selectedIndex == data.correctIndex)
+        && data.explanation is string && data.explanation.size() <= 1500
+        && data.timeSeconds is int && data.timeSeconds >= 1 && data.timeSeconds <= 3600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'exam', 'subject', 'topic', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'exam', 'subject', 'topic', 'text', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && (data.role == 'user' || data.role == 'assistant')
+        && isValidExam(data.exam)
+        && isValidSubject(data.subject)
+        && data.topic is string && data.topic.size() <= 100
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId} — owner-isolated profile (no list)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().sampleDataLoaded == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update study preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'examTrack', 'dailyTargetHours', 'targetExamDate', 'updatedAt'])
+          // Action: Mark sample data loaded (one-way false -> true)
+          || (
+            existing().sampleDataLoaded == false
+            && incoming().sampleDataLoaded == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sampleDataLoaded', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // ----------------------------------------------------------------
+      // /users/{userId}/studyTasks/{taskId}
+      // ----------------------------------------------------------------
+      match /studyTasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(taskId)
+          && isValidStudyTask(incoming())
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && profileExists(userId);
+
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(taskId)
+          && isValidStudyTask(incoming())
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit pending task details
+            (
+              existing().status == 'pending'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'exam', 'subject', 'topic', 'plannedDate', 'durationMinutes', 'priority', 'notes', 'updatedAt'])
+            )
+            // Action: Mark pending task as completed
+            || (
+              existing().status == 'pending'
+              && incoming().status == 'completed'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+            // Action: Reopen completed task
+            || (
+              existing().status == 'completed'
+              && incoming().status == 'pending'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerified() && isOwner(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------
+      // /users/{userId}/studyLogs/{logId} — immutable study hour logs
+      // ----------------------------------------------------------------
+      match /studyLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(logId)
+          && isValidStudyLog(incoming())
+          && incoming().createdAt == request.time
+          && profileExists(userId);
+
+        allow update: if false;
+        allow delete: if isVerified() && isOwner(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------
+      // /users/{userId}/quizAttempts/{attemptId} — immutable graded logs
+      // ----------------------------------------------------------------
+      match /quizAttempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(attemptId)
+          && isValidQuizAttempt(incoming())
+          && incoming().createdAt == request.time
+          && profileExists(userId);
+
+        allow update: if false;
+        allow delete: if isVerified() && isOwner(userId) && isValidId(attemptId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------
+      // /users/{userId}/chatMessages/{messageId} — immutable tutor chat
+      // ----------------------------------------------------------------
+      match /chatMessages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().createdAt == request.time
+          && profileExists(userId);
+
+        allow update: if false;
+        allow delete: if isVerified() && isOwner(userId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
