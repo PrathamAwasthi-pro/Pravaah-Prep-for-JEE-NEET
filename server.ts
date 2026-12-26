@@ -1072,8 +1072,22 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'disable-vite-client-ws',
+          apply: 'serve',
+          transform(code, id) {
+            if (id.split('?')[0].replace(/\\/g, '/').endsWith('/vite/dist/client/client.mjs')) {
+              return code.replace(
+                /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+                'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, async send() {} });',
+              );
+            }
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   } else {
