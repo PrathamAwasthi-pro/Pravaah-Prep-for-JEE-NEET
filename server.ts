@@ -654,7 +654,7 @@ app.post('/api/formulas/generate', async (req, res) => {
 
     const data = JSON.parse(rawText);
     res.json({
-      id: `ai_${subject.toLowerCase()}_${topic.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
+      id: `ai_${subject.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${topic.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
       subject,
       topic,
       exam,
