@@ -653,8 +653,17 @@ app.post('/api/formulas/generate', async (req, res) => {
     }
 
     const data = JSON.parse(rawText);
+    const subjectSlug =
+      subject.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'subject';
+    const topicSlug =
+      topic
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40)
+        .replace(/_+$/g, '') || 'general';
     res.json({
-      id: `ai_${subject.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${topic.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
+      id: `ai_${subjectSlug}_${topicSlug}`,
       subject,
       topic,
       exam,
