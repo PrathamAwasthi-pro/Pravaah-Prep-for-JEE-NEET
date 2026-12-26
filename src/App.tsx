@@ -2,35 +2,49 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   AlertTriangle,
+  Award,
   BarChart3,
+  BookCheck,
   BookMarked,
   BookOpen,
   CalendarCheck2,
   ClipboardCheck,
   Clock,
   FileText,
+  FlaskConical,
+  Headphones,
+  History,
   Layers,
   Loader2,
   LogOut,
   Menu,
   MessageSquareText,
+  Microscope,
   Trophy,
   Users,
   X,
 } from 'lucide-react';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { AudioRevisionView } from './components/AudioRevisionView';
 import { AuthScreen } from './components/AuthScreen';
+import { CollegePredictorView } from './components/CollegePredictorView';
+import { ConceptLabView } from './components/ConceptLabView';
 import { DoubtSolverView } from './components/DoubtSolverView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormulaLibraryView } from './components/FormulaLibraryView';
 import { MistakeNotebookView } from './components/MistakeNotebookView';
 import { MockTestsView } from './components/MockTestsView';
+import { NcertRecallView } from './components/NcertRecallView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PeerLeaderboardView } from './components/PeerLeaderboardView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { PyqVaultView } from './components/PyqVaultView';
 import { QuizChatbot } from './components/QuizChatbot';
 import { StudyGroupsView } from './components/StudyGroupsView';
 import { StudyLogView } from './components/StudyLogView';
 import { StudyPlanner } from './components/StudyPlanner';
 import { SyllabusTrackerView } from './components/SyllabusTrackerView';
+import { VisualDrillsView } from './components/VisualDrillsView';
 import { WeakTopicsView } from './components/WeakTopicsView';
 import {
   buildTopicDiagnostics,
@@ -99,10 +113,16 @@ const NAV_SECTIONS: Array<{
       { id: 'doubt-solver', label: 'Doubt Solver', icon: BookOpen },
       { id: 'quiz', label: 'Quiz Chatbot', icon: MessageSquareText },
       { id: 'mock-tests', label: 'Mock Tests', icon: ClipboardCheck },
+      { id: 'pyq-vault', label: 'PYQ Vault', icon: History },
+      { id: 'ncert-recall', label: 'NCERT Recall', icon: BookCheck },
+      { id: 'visual-drills', label: 'Visual Drills', icon: Microscope },
+      { id: 'concept-lab', label: 'Concept Lab', icon: FlaskConical },
+      { id: 'audio-revision', label: 'Audio Revision', icon: Headphones },
       { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
       { id: 'mistakes', label: 'Mistakes & Cards', icon: Layers },
       { id: 'syllabus', label: 'Syllabus Tracker', icon: BookMarked },
       { id: 'formulas', label: 'Formula Sheets', icon: FileText },
+      { id: 'rank-predictor', label: 'Rank Predictor', icon: Award },
     ],
   },
   {
@@ -119,6 +139,12 @@ const VIEW_TITLES: Record<AppView, string> = {
   'doubt-solver': 'AI Doubt Solver',
   quiz: 'Quiz Chatbot',
   'mock-tests': 'Mock Tests',
+  'pyq-vault': 'PYQ Trend & Vault',
+  'ncert-recall': 'NCERT Active Recall',
+  'visual-drills': 'Visual Drills & Timelines',
+  'concept-lab': 'Concept Lab Simulators',
+  'audio-revision': 'Audio Revision Podcasts',
+  'rank-predictor': 'College & Rank Predictor',
   planner: 'Study Planner',
   'weak-topics': 'Weak Topics',
   mistakes: 'Mistake Notebook & Flashcards',
@@ -213,21 +239,56 @@ function AppContent() {
 
   const refreshWorkspace = useCallback(
     async (uid: string, syncProfile?: UserProfile | null) => {
-      const [data, ext] = await Promise.all([
-        fetchUserWorkspace(uid),
-        fetchExtendedWorkspace(uid),
-      ]);
-      setTasks(data.tasks);
-      setLogs(data.logs);
-      setAttempts(data.attempts);
-      setMessages(data.messages);
-      setMockResults(ext.mockResults);
-      setFlashcards(ext.flashcards);
-      setSyllabusRecords(ext.syllabusRecords);
-      setBookmarkedIds(ext.bookmarkedIds);
-      setMemberships(ext.memberships);
-      if (syncProfile) {
-        void syncBoardIfOptedIn(syncProfile, data.tasks, data.logs, data.attempts);
+      const cacheKey = `pravaah_offline_cache_${uid}`;
+      try {
+        const [data, ext] = await Promise.all([
+          fetchUserWorkspace(uid),
+          fetchExtendedWorkspace(uid),
+        ]);
+        setTasks(data.tasks);
+        setLogs(data.logs);
+        setAttempts(data.attempts);
+        setMessages(data.messages);
+        setMockResults(ext.mockResults);
+        setFlashcards(ext.flashcards);
+        setSyllabusRecords(ext.syllabusRecords);
+        setBookmarkedIds(ext.bookmarkedIds);
+        setMemberships(ext.memberships);
+        try {
+          window.localStorage.setItem(
+            cacheKey,
+            JSON.stringify({
+              attempts: data.attempts,
+              flashcards: ext.flashcards,
+              bookmarkedIds: ext.bookmarkedIds,
+            })
+          );
+        } catch {
+          // Ignore quota errors
+        }
+        if (syncProfile) {
+          void syncBoardIfOptedIn(syncProfile, data.tasks, data.logs, data.attempts);
+        }
+      } catch (err) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          try {
+            const raw = window.localStorage.getItem(cacheKey);
+            if (raw) {
+              const cached = JSON.parse(raw) as {
+                attempts?: QuizAttempt[];
+                flashcards?: Flashcard[];
+                bookmarkedIds?: string[];
+              };
+              if (Array.isArray(cached.attempts)) setAttempts(cached.attempts);
+              if (Array.isArray(cached.flashcards)) setFlashcards(cached.flashcards);
+              if (Array.isArray(cached.bookmarkedIds)) setBookmarkedIds(cached.bookmarkedIds);
+              return;
+            }
+          } catch {
+            // Fall through to rethrow
+          }
+        }
+        throw err;
       }
     },
     [syncBoardIfOptedIn]
@@ -508,8 +569,8 @@ function AppContent() {
           <div className="space-y-3 pb-4 border-b border-[#E2E8F0]">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-[#64748B] px-1">Exam track</span>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F5F9] rounded-lg">
-                {(['JEE', 'NEET', 'Both'] as const).map((track) => (
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F5F9] rounded-lg">
+                {(['JEE', 'NEET', 'UPSC', 'Both'] as const).map((track) => (
                   <button
                     key={track}
                     type="button"
@@ -520,7 +581,7 @@ function AppContent() {
                         : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
-                    {track}
+                    {track === 'Both' ? 'All exams' : track}
                   </button>
                 ))}
               </div>
@@ -609,6 +670,7 @@ function AppContent() {
             <p className="text-[11px] text-[#64748B] truncate">{user.email}</p>
           </div>
         </div>
+        <PWAInstallButton />
         <button
           type="button"
           onClick={handleSignOut}
@@ -683,6 +745,7 @@ function AppContent() {
               attempts={attempts}
               mockResults={mockResults}
               topicStats={topicStats}
+              dueFlashcardsCount={dueFlashcardsCount}
               onNavigate={setActiveView}
               onPracticeTopic={handlePracticeTopic}
               onScheduleQuickRevision={handleScheduleQuickRevision}
@@ -729,6 +792,7 @@ function AppContent() {
             <StudyPlanner
               profile={profile}
               tasks={tasks}
+              logs={logs}
               weakTopics={weakTopics}
               openNewTrigger={newTaskTrigger}
               onCreateTask={async (input) => {
@@ -779,8 +843,44 @@ function AppContent() {
                 showToast('Mock test score saved');
               }}
             />
+          ) : activeView === 'ncert-recall' ? (
+            <NcertRecallView
+              examTrack={profile.examTrack}
+              onSaveAsFlashcard={async (input) => {
+                await createFlashcard(user.uid, input);
+                await refreshWorkspace(user.uid);
+                showToast('Saved to spaced-repetition flashcards');
+              }}
+            />
+          ) : activeView === 'concept-lab' ? (
+            <ConceptLabView examTrack={profile.examTrack} />
+          ) : activeView === 'visual-drills' ? (
+            <VisualDrillsView
+              examTrack={profile.examTrack}
+              onSaveAsFlashcard={async (input) => {
+                await createFlashcard(user.uid, input);
+                await refreshWorkspace(user.uid);
+                showToast('Saved to flashcards');
+              }}
+            />
+          ) : activeView === 'pyq-vault' ? (
+            <PyqVaultView
+              examTrack={profile.examTrack}
+              onPracticeTopic={handlePracticeTopic}
+            />
+          ) : activeView === 'audio-revision' ? (
+            <AudioRevisionView
+              examTrack={profile.examTrack}
+              weakTopics={weakTopics}
+            />
+          ) : activeView === 'rank-predictor' ? (
+            <CollegePredictorView
+              examTrack={profile.examTrack}
+              mockResults={mockResults}
+            />
           ) : activeView === 'mistakes' ? (
             <MistakeNotebookView
+              uid={user.uid}
               examTrack={profile.examTrack}
               attempts={attempts}
               flashcards={flashcards}
@@ -868,6 +968,7 @@ function AppContent() {
           )}
         </main>
       </div>
+      <OfflineIndicator />
     </div>
   );
 }

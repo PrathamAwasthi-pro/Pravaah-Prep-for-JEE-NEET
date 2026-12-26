@@ -196,6 +196,7 @@ export function DoubtSolverView({
               >
                 <option value="JEE">JEE</option>
                 <option value="NEET">NEET</option>
+                <option value="UPSC">UPSC</option>
               </select>
             </label>
 
@@ -289,7 +290,7 @@ export function DoubtSolverView({
               onChange={(e) => setQuestionText(e.target.value)}
               rows={5}
               maxLength={2500}
-              placeholder="Paste or dictate a numerical problem, assertion-reason item, reaction mechanism question, or NCERT statement..."
+              placeholder="Paste or dictate a numerical problem, assertion-reason item, UPSC Mains/Prelims question, or NCERT statement..."
               className="w-full p-3 text-sm bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8] resize-y"
             />
             {voiceError && <p className="text-[11px] text-[#B91C1C]">{voiceError}</p>}
@@ -363,6 +364,12 @@ export function DoubtSolverView({
                 subject: 'Biology' as Subject,
                 topic: 'Genetics & Molecular Inheritance',
                 text: 'Explain why DNA replication is semi-discontinuous and distinguish the roles of DNA helicase, primase, DNA polymerase III, and DNA ligase at the replication fork.',
+              },
+              {
+                exam: 'UPSC' as ExamType,
+                subject: 'Polity' as Subject,
+                topic: 'Fundamental Rights & Duties',
+                text: 'How does the writ jurisdiction of the Supreme Court under Article 32 differ from that of High Courts under Article 226? Give one Prelims elimination rule and a brief Mains takeaway.',
               },
             ].map((sample) => (
               <button

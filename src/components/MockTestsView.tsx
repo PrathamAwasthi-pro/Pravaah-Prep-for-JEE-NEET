@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  getDefaultExamForTrack,
   getSubjectsForTrack,
   SUBJECT_COLORS,
   type DifficultyLevel,
@@ -62,7 +63,7 @@ export function MockTestsView({
   onRecordAttempt,
   onSaveMockResult,
 }: MockTestsViewProps) {
-  const defaultExam: ExamType = examTrack === 'NEET' ? 'NEET' : 'JEE';
+  const defaultExam: ExamType = getDefaultExamForTrack(examTrack);
   const [exam, setExam] = useState<ExamType>(defaultExam);
   const [subjectScope, setSubjectScope] = useState<string>('All');
   const [count, setCount] = useState<5 | 10 | 15>(5);
@@ -78,6 +79,10 @@ export function MockTestsView({
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Array<number | null>>([]);
   const [marked, setMarked] = useState<boolean[]>([]);
+  const [visited, setVisited] = useState<boolean[]>([]);
+  const [questionTimes, setQuestionTimes] = useState<number[]>([]);
+  const [shiftMode, setShiftMode] = useState<boolean>(false);
+  const [tabSwitches, setTabSwitches] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const startedAtRef = useRef<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -122,6 +127,11 @@ export function MockTestsView({
       setQuestions(list);
       setAnswers(new Array(list.length).fill(null));
       setMarked(new Array(list.length).fill(false));
+      const initVisited = new Array(list.length).fill(false);
+      if (initVisited.length > 0) initVisited[0] = true;
+      setVisited(initVisited);
+      setQuestionTimes(new Array(list.length).fill(0));
+      setTabSwitches(0);
       setCurrentIdx(0);
       setSecondsLeft(minutesLimit * 60);
       startedAtRef.current = Date.now();
@@ -170,8 +180,10 @@ export function MockTestsView({
       });
 
       await Promise.all(
-        answeredItems.map(({ q, selectedIndex }) =>
-          onRecordAttempt({
+        answeredItems.map(({ q, selectedIndex }) => {
+          const qIdx = questions.indexOf(q);
+          const timeSpent = qIdx >= 0 && questionTimes[qIdx] > 0 ? questionTimes[qIdx] : perQuestionSec;
+          return onRecordAttempt({
             exam: q.exam,
             subject: q.subject,
             topic: q.topic,
@@ -181,9 +193,9 @@ export function MockTestsView({
             selectedIndex,
             correctIndex: q.correctIndex,
             explanation: q.explanation,
-            timeSeconds: perQuestionSec,
-          })
-        )
+            timeSeconds: Math.max(1, timeSpent),
+          });
+        })
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Test scored, but saving history failed.');
@@ -195,6 +207,12 @@ export function MockTestsView({
   useEffect(() => {
     if (phase !== 'running') return;
     const id = window.setInterval(() => {
+      setQuestionTimes((prev) => {
+        if (prev.length === 0) return prev;
+        const next = [...prev];
+        next[currentIdx] = (next[currentIdx] || 0) + 1;
+        return next;
+      });
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(id);
@@ -209,23 +227,85 @@ export function MockTestsView({
     }, 1000);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, currentIdx]);
+
+  useEffect(() => {
+    if (phase !== 'running') return;
+    setVisited((prev) => {
+      if (prev[currentIdx]) return prev;
+      const next = [...prev];
+      next[currentIdx] = true;
+      return next;
+    });
+  }, [phase, currentIdx]);
+
+  useEffect(() => {
+    if (phase !== 'running' || !shiftMode) return;
+    const onVis = () => {
+      if (document.hidden) setTabSwitches((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [phase, shiftMode]);
 
   const summary = useMemo(() => {
     let correct = 0;
     let incorrect = 0;
     let unanswered = 0;
+    const bySubject = new Map<
+      Subject,
+      { subject: Subject; correct: number; incorrect: number; skipped: number; timeSec: number; net: number }
+    >();
+
     questions.forEach((q, idx) => {
       const sel = answers[idx];
-      if (sel === null || sel === undefined) unanswered += 1;
-      else if (sel === q.correctIndex) correct += 1;
-      else incorrect += 1;
+      const timeSec = questionTimes[idx] || 0;
+      const entry = bySubject.get(q.subject) ?? {
+        subject: q.subject,
+        correct: 0,
+        incorrect: 0,
+        skipped: 0,
+        timeSec: 0,
+        net: 0,
+      };
+      entry.timeSec += timeSec;
+
+      if (sel === null || sel === undefined) {
+        unanswered += 1;
+        entry.skipped += 1;
+      } else if (sel === q.correctIndex) {
+        correct += 1;
+        entry.correct += 1;
+        entry.net += 4;
+      } else {
+        incorrect += 1;
+        entry.incorrect += 1;
+        entry.net -= 1;
+      }
+      bySubject.set(q.subject, entry);
     });
+
     const score = correct * 4 - incorrect;
     const maxScore = questions.length * 4;
     const accuracy = correct + incorrect > 0 ? Math.round((correct / (correct + incorrect)) * 100) : 0;
-    return { correct, incorrect, unanswered, score, maxScore, accuracy };
-  }, [questions, answers]);
+    const timeWasteSec = questions.reduce(
+      (sum, q, idx) =>
+        answers[idx] !== null && answers[idx] !== q.correctIndex ? sum + (questionTimes[idx] || 0) : sum,
+      0
+    );
+    return {
+      correct,
+      incorrect,
+      unanswered,
+      score,
+      maxScore,
+      accuracy,
+      negativeLoss: incorrect,
+      potentialSwing: incorrect * 5,
+      timeWasteSec,
+      subjectBreakdown: Array.from(bySubject.values()),
+    };
+  }, [questions, answers, questionTimes]);
 
   const currentQuestion = questions[currentIdx];
 
@@ -233,13 +313,20 @@ export function MockTestsView({
     const answeredCount = answers.filter((a) => a !== null).length;
     const markedCount = marked.filter(Boolean).length;
     const lowTime = secondsLeft <= 60;
+    const sectionSubjects = Array.from(new Set(questions.map((q) => q.subject)));
 
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
+        {shiftMode && tabSwitches > 0 && (
+          <div className="px-4 py-2 text-xs font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-lg flex items-center justify-between gap-2">
+            <span>Strict Shift Mode: focus left the exam window {tabSwitches} time{tabSwitches === 1 ? '' : 's'}.</span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-4 border border-[#E2E8F0] bg-white px-5 py-3.5 rounded-lg">
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#64748B]">
-              {exam} · {subjectScope === 'All' ? 'Mixed Subjects' : subjectScope} · +4 / −1 Marking
+              {exam} {shiftMode ? 'Shift Simulator' : 'Mock'} · {subjectScope === 'All' ? 'Mixed Subjects' : subjectScope} · +4 / −1
             </p>
             <h2 className="font-display text-base font-semibold text-[#0F172A]">
               Question {currentIdx + 1} of {questions.length}
@@ -264,6 +351,30 @@ export function MockTestsView({
             </button>
           </div>
         </div>
+
+        {sectionSubjects.length > 1 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {sectionSubjects.map((sec) => {
+              const isActive = currentQuestion.subject === sec;
+              const firstIdx = questions.findIndex((q) => q.subject === sec);
+              const secCount = questions.filter((q) => q.subject === sec).length;
+              return (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => firstIdx >= 0 && setCurrentIdx(firstIdx)}
+                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                    isActive
+                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                      : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  {sec} ({secCount})
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
           <div className="border border-[#E2E8F0] bg-white rounded-lg p-6 space-y-5">
@@ -384,10 +495,13 @@ export function MockTestsView({
                 const isCurrent = idx === currentIdx;
                 const isAnswered = answers[idx] !== null;
                 const isMarked = marked[idx];
+                const isVisited = visited[idx];
 
-                let cls = 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]';
-                if (isMarked) cls = 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]';
+                let cls = 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'; // Not visited
+                if (isMarked && isAnswered) cls = 'border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]';
+                else if (isMarked) cls = 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]';
                 else if (isAnswered) cls = 'border-[#15803D] bg-[#DCFCE7] text-[#166534]';
+                else if (isVisited) cls = 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]';
 
                 return (
                   <button
@@ -410,12 +524,20 @@ export function MockTestsView({
                 <span>Answered</span>
               </div>
               <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border border-[#FCA5A5] bg-[#FEF2F2]" />
+                <span>Visited, not answered</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-sm border border-[#B45309] bg-[#FEF3C7]" />
                 <span>Marked for review</span>
               </div>
               <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border border-[#6D28D9] bg-[#EDE9FE]" />
+                <span>Answered & marked</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-sm border border-[#E2E8F0] bg-[#F8FAFC]" />
-                <span>Not answered</span>
+                <span>Not visited</span>
               </div>
             </div>
           </aside>
@@ -434,6 +556,11 @@ export function MockTestsView({
             </p>
             <h2 className="font-display text-2xl font-bold text-[#0F172A] mt-1 tabular-nums">
               {summary.score} / {summary.maxScore} marks
+              {exam === 'UPSC' && (
+                <span className="ml-2 text-sm font-mono font-medium text-[#1D4ED8]">
+                  (≈ {((Math.max(0, summary.score) / Math.max(1, summary.maxScore)) * 200).toFixed(1)} / 200 Prelims GS eq.)
+                </span>
+              )}
             </h2>
             <p className="text-xs text-[#64748B] mt-1">
               {savingResult
@@ -475,6 +602,56 @@ export function MockTestsView({
             <p className="font-mono text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
               {summary.accuracy}%
             </p>
+          </div>
+        </div>
+
+        <div className="border border-[#E2E8F0] bg-white rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[#0F172A]">
+                Negative-marking & time-waste analyzer
+              </h3>
+              <p className="text-xs text-[#64748B]">
+                Marks lost directly to −1 penalties: <span className="font-mono font-semibold text-[#B91C1C]">−{summary.negativeLoss}</span> ·
+                Time spent on wrong attempts: <span className="font-mono font-semibold text-[#0F172A]">{formatClock(summary.timeWasteSec)}</span>
+              </p>
+            </div>
+            <span className="text-xs font-mono text-[#64748B] tabular-nums">
+              {summary.potentialSwing} mark swing vs skipping/fixing
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-medium text-[#64748B]">
+                <tr>
+                  <th className="px-5 py-2.5">Subject</th>
+                  <th className="px-4 py-2.5 text-right">+4 / −1 / 0</th>
+                  <th className="px-4 py-2.5 text-right">Net marks</th>
+                  <th className="px-4 py-2.5 text-right">Penalty lost</th>
+                  <th className="px-5 py-2.5 text-right">Time spent</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {summary.subjectBreakdown.map((row) => (
+                  <tr key={row.subject}>
+                    <td className="px-5 py-2.5 font-medium text-[#0F172A]">{row.subject}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#475569]">
+                      <span className="text-[#15803D]">{row.correct}</span> /{' '}
+                      <span className="text-[#B91C1C]">{row.incorrect}</span> / {row.skipped}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-[#0F172A] tabular-nums">
+                      {row.net}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-[#B91C1C] tabular-nums">
+                      −{row.incorrect}
+                    </td>
+                    <td className="px-5 py-2.5 text-right font-mono text-[#475569] tabular-nums">
+                      {formatClock(row.timeSec)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -565,6 +742,7 @@ export function MockTestsView({
               >
                 <option value="JEE">JEE</option>
                 <option value="NEET">NEET</option>
+                <option value="UPSC">UPSC</option>
               </select>
             </label>
 
@@ -610,16 +788,28 @@ export function MockTestsView({
               </select>
             </label>
 
-            <label className="space-y-1.5 text-xs font-medium text-[#475569] sm:col-span-2">
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
               <span>Time limit (minutes)</span>
               <input
                 type="number"
                 min={5}
-                max={180}
+                max={200}
                 value={minutesLimit}
-                onChange={(e) => setMinutesLimit(Math.max(5, Math.min(180, Number(e.target.value) || 15)))}
+                onChange={(e) => setMinutesLimit(Math.max(5, Math.min(200, Number(e.target.value) || 15)))}
                 className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] font-mono tabular-nums focus:border-[#1D4ED8] focus:outline-none"
               />
+            </label>
+
+            <label className="space-y-1.5 text-xs font-medium text-[#475569]">
+              <span>Exam mode</span>
+              <select
+                value={shiftMode ? 'strict' : 'standard'}
+                onChange={(e) => setShiftMode(e.target.value === 'strict')}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value="standard">Quick Mock</option>
+                <option value="strict">Shift Simulator (Strict)</option>
+              </select>
             </label>
           </div>
 
@@ -662,7 +852,7 @@ export function MockTestsView({
             </div>
           </div>
           <p className="text-xs leading-relaxed text-[#64748B]">
-            Your timer runs continuously until submission or timeout. Answered questions feed directly into Weak Topics and the Mistake Notebook.
+            Your timer runs continuously until submission or timeout. Scores are normalized on the +4 / −1 scale for cross-exam tracking; UPSC mocks also display your Prelims GS equivalent (+2 / −0.66, scaled to 200).
           </p>
         </div>
       </div>

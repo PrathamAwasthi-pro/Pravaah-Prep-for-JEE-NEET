@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, Bookmark, BookmarkCheck, Loader2, Sparkles } from 'lucide-react';
 import {
-  getSubjectsForTrack,
+  ALL_SUBJECTS,
+  getDefaultExamForTrack,
+  SUBJECTS_BY_EXAM,
   SUBJECT_COLORS,
   TOPICS_BY_SUBJECT,
   type ExamTrack,
@@ -26,10 +28,11 @@ export function FormulaLibraryView({
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [generatedSheets, setGeneratedSheets] = useState<FormulaSheet[]>([]);
 
-  const subjectOptions = useMemo(() => getSubjectsForTrack(examTrack), [examTrack]);
-  const [genExam, setGenExam] = useState<ExamType>(examTrack === 'NEET' ? 'NEET' : 'JEE');
-  const [genSubject, setGenSubject] = useState<Subject>(subjectOptions[0] || 'Physics');
-  const [genTopic, setGenTopic] = useState<string>(TOPICS_BY_SUBJECT[subjectOptions[0] || 'Physics'][0]);
+  const defaultExam = getDefaultExamForTrack(examTrack);
+  const [genExam, setGenExam] = useState<ExamType>(defaultExam);
+  const genSubjectOptions = useMemo(() => SUBJECTS_BY_EXAM[genExam], [genExam]);
+  const [genSubject, setGenSubject] = useState<Subject>(SUBJECTS_BY_EXAM[defaultExam][0]);
+  const [genTopic, setGenTopic] = useState<string>(TOPICS_BY_SUBJECT[SUBJECTS_BY_EXAM[defaultExam][0]][0]);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,19 +84,28 @@ export function FormulaLibraryView({
               Generate rapid-revision sheet
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              Pull concise formulas, laws, and exam exceptions for any JEE or NEET chapter.
+              Pull concise formulas, Articles, timelines, and exam exceptions for any JEE, NEET, or UPSC chapter.
             </p>
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[120px_160px_1fr_auto]">
+        <div className="grid gap-3 sm:grid-cols-[120px_170px_1fr_auto]">
           <select
             value={genExam}
-            onChange={(e) => setGenExam(e.target.value as ExamType)}
+            onChange={(e) => {
+              const nextExam = e.target.value as ExamType;
+              setGenExam(nextExam);
+              const allowed = SUBJECTS_BY_EXAM[nextExam];
+              if (!allowed.includes(genSubject)) {
+                setGenSubject(allowed[0]);
+                setGenTopic(TOPICS_BY_SUBJECT[allowed[0]][0]);
+              }
+            }}
             className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A]"
           >
             <option value="JEE">JEE</option>
             <option value="NEET">NEET</option>
+            <option value="UPSC">UPSC</option>
           </select>
           <select
             value={genSubject}
@@ -104,7 +116,7 @@ export function FormulaLibraryView({
             }}
             className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A]"
           >
-            {subjectOptions.map((s) => (
+            {genSubjectOptions.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -147,10 +159,9 @@ export function FormulaLibraryView({
             className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A]"
           >
             <option value="All">All subjects</option>
-            <option value="Physics">Physics</option>
-            <option value="Chemistry">Chemistry</option>
-            <option value="Mathematics">Mathematics</option>
-            <option value="Biology">Biology</option>
+            {ALL_SUBJECTS.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
           </select>
 
           <label className="inline-flex items-center gap-2 text-xs font-medium text-[#334155] cursor-pointer">

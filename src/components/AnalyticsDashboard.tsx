@@ -3,13 +3,21 @@ import {
   AlertCircle,
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Circle,
+  Copy,
   Download,
+  Loader2,
   Minus,
   Printer,
+  Share2,
+  Sparkles,
+  Target,
   TrendingDown,
   TrendingUp,
+  X,
+  XCircle,
 } from 'lucide-react';
 import {
   Bar,
@@ -34,7 +42,7 @@ import {
   downloadStudyAnalyticsCsv,
 } from '../lib/analytics';
 import { getSubjectsForTrack, SUBJECT_COLORS, toLocalDateKey, type ExamType, type Subject } from '../lib/curriculum';
-import type { AppView, MockResult, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
+import type { AppView, GeneratedQuestion, MockResult, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
 
 interface AnalyticsDashboardProps {
   profile: UserProfile;
@@ -43,6 +51,7 @@ interface AnalyticsDashboardProps {
   attempts: QuizAttempt[];
   mockResults: MockResult[];
   topicStats: TopicStat[];
+  dueFlashcardsCount?: number;
   onNavigate: (view: AppView) => void;
   onPracticeTopic: (exam: ExamType, subject: Subject, topic: string) => void;
   onScheduleQuickRevision: (exam: ExamType, subject: Subject, topic: string, note: string) => Promise<void>;
@@ -59,6 +68,7 @@ export function AnalyticsDashboard({
   attempts,
   mockResults,
   topicStats,
+  dueFlashcardsCount = 0,
   onNavigate,
   onPracticeTopic,
   onScheduleQuickRevision,
@@ -69,7 +79,62 @@ export function AnalyticsDashboard({
 }: AnalyticsDashboardProps) {
   const [rangeDays, setRangeDays] = useState<7 | 14>(7);
   const [examFilter, setExamFilter] = useState<'All' | ExamType>('All');
+  const [showDigest, setShowDigest] = useState(false);
+  const [digestCopied, setDigestCopied] = useState(false);
+  const [showWarmup, setShowWarmup] = useState(false);
+  const [warmupLoading, setWarmupLoading] = useState(false);
+  const [warmupError, setWarmupError] = useState<string | null>(null);
+  const [warmupQuestions, setWarmupQuestions] = useState<GeneratedQuestion[]>([]);
+  const [warmupAnswers, setWarmupAnswers] = useState<Record<number, number>>({});
   const today = toLocalDateKey();
+
+  const scoreScaleExam: ExamType =
+    examFilter !== 'All'
+      ? examFilter
+      : profile.examTrack === 'NEET'
+      ? 'NEET'
+      : profile.examTrack === 'UPSC'
+      ? 'UPSC'
+      : 'JEE';
+  const maxExamMarks = scoreScaleExam === 'NEET' ? 720 : scoreScaleExam === 'UPSC' ? 200 : 300;
+  const defaultGoal = scoreScaleExam === 'NEET' ? 640 : scoreScaleExam === 'UPSC' ? 110 : 220;
+  const storageKey = `pravaah_target_score_${profile.uid}_${scoreScaleExam}`;
+
+  const [targetScoreMap, setTargetScoreMap] = useState<Record<string, number>>(() => {
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      const parsed = saved ? Number(saved) : NaN;
+      if (Number.isFinite(parsed) && parsed > 0) return { [storageKey]: parsed };
+    } catch {
+      // Ignore storage failures
+    }
+    return {};
+  });
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [goalDraft, setGoalDraft] = useState('');
+
+  const targetScore = (() => {
+    if (targetScoreMap[storageKey] !== undefined) return targetScoreMap[storageKey];
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      const parsed = saved ? Number(saved) : NaN;
+      if (Number.isFinite(parsed) && parsed > 0 && parsed <= maxExamMarks) return parsed;
+    } catch {
+      // Ignore storage failures
+    }
+    return defaultGoal;
+  })();
+
+  const saveTargetScore = (next: number) => {
+    const clamped = Math.max(10, Math.min(maxExamMarks, Math.round(next)));
+    setTargetScoreMap((prev) => ({ ...prev, [storageKey]: clamped }));
+    try {
+      window.localStorage.setItem(storageKey, String(clamped));
+    } catch {
+      // Ignore storage failures
+    }
+    setEditingGoal(false);
+  };
 
   const filteredLogs = useMemo(
     () => (examFilter === 'All' ? logs : logs.filter((l) => l.exam === examFilter)),
@@ -114,6 +179,47 @@ export function AnalyticsDashboard({
   const todayTasks = tasks.filter((t) => t.plannedDate === today).slice(0, 5);
   const isEmpty = logs.length === 0 && attempts.length === 0 && tasks.length === 0;
 
+  const mockProjection = useMemo(() => {
+    const relevant = mockResults.filter((m) =>
+      examFilter === 'All' ? true : m.exam === examFilter
+    );
+    const ratios = relevant
+      .filter((m) => m.maxScore > 0)
+      .map((m) => Math.max(0, m.score) / m.maxScore);
+    const avgPct =
+      ratios.length > 0
+        ? ratios.reduce((s, r) => s + r, 0) / ratios.length
+        : overallAccuracy !== null
+        ? overallAccuracy / 100
+        : 0;
+    const projectedMarks = Math.round(avgPct * maxExamMarks);
+    const gap = Math.max(0, targetScore - projectedMarks);
+    const source: 'mocks' | 'quizzes' | 'none' =
+      ratios.length > 0 ? 'mocks' : overallAccuracy !== null ? 'quizzes' : 'none';
+
+    const weights = subjectSummaries.map((s) => ({
+      subject: s.subject,
+      accuracy: s.accuracy,
+      deficit: s.accuracy !== null ? Math.max(5, 100 - s.accuracy) : 40,
+    }));
+    const totalDeficit = weights.reduce((sum, w) => sum + w.deficit, 0) || 1;
+    const subjectGaps = weights.map((w) => ({
+      subject: w.subject,
+      accuracy: w.accuracy,
+      marksNeeded: Math.round((w.deficit / totalDeficit) * gap),
+    }));
+
+    return {
+      projectedMarks,
+      avgPct: Math.round(avgPct * 100),
+      targetPct: Math.round((targetScore / maxExamMarks) * 100),
+      gap,
+      source,
+      mockCount: ratios.length,
+      subjectGaps,
+    };
+  }, [mockResults, examFilter, overallAccuracy, maxExamMarks, targetScore, subjectSummaries]);
+
   return (
     <div className="space-y-6">
       {isEmpty && !profile.sampleDataLoaded && (
@@ -147,7 +253,7 @@ export function AnalyticsDashboard({
       {/* Workspace filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
-          {(['All', 'JEE', 'NEET'] as const).map((option) => (
+          {(['All', 'JEE', 'NEET', 'UPSC'] as const).map((option) => (
             <button
               key={option}
               type="button"
@@ -191,6 +297,14 @@ export function AnalyticsDashboard({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setShowDigest(true)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Weekly digest
+            </button>
+            <button
+              type="button"
               onClick={() => downloadStudyAnalyticsCsv(filteredLogs, filteredTopics)}
               className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
             >
@@ -206,6 +320,63 @@ export function AnalyticsDashboard({
               Save PDF
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* 5-minute Daily Adaptive Warm-Up Strip */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#1D4ED8]" />
+            Daily 5-minute warm-up
+          </p>
+          <p className="text-xs text-[#64748B]">
+            {scoreScaleExam === 'UPSC'
+              ? '2 GS Prelims MCQs + 1 CSAT quant drill'
+              : '2 weak-topic MCQs + 1 rapid numerical'}
+            {dueFlashcardsCount > 0 ? ` · ${dueFlashcardsCount} flashcard${dueFlashcardsCount === 1 ? '' : 's'} due today` : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {dueFlashcardsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate('mistakes')}
+              className="px-3 py-1.5 text-xs font-medium text-[#334155] border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-lg whitespace-nowrap shrink-0"
+            >
+              Review cards ({dueFlashcardsCount})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={async () => {
+              setShowWarmup(true);
+              setWarmupError(null);
+              setWarmupAnswers({});
+              setWarmupQuestions([]);
+              setWarmupLoading(true);
+              try {
+                const res = await fetch('/api/warmup/generate', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    exam: scoreScaleExam,
+                    weakTopics: weakTopics.slice(0, 4).map((w) => ({ subject: w.subject, topic: w.topic })),
+                  }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Could not load warm-up.');
+                setWarmupQuestions((data.questions || []) as GeneratedQuestion[]);
+              } catch (err) {
+                setWarmupError(err instanceof Error ? err.message : 'Unable to reach warm-up generator.');
+              } finally {
+                setWarmupLoading(false);
+              }
+            }}
+            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg whitespace-nowrap shrink-0"
+          >
+            Start warm-up
+          </button>
         </div>
       </div>
 
@@ -557,6 +728,142 @@ export function AnalyticsDashboard({
         </div>
       </section>
 
+      {/* Target Score Gap Tracker */}
+      <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
+              <Target className="w-4 h-4 text-[#1D4ED8]" />
+              Target score gap tracker ({scoreScaleExam})
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              {mockProjection.source === 'mocks'
+                ? `Projected from ${mockProjection.mockCount} mock test${mockProjection.mockCount === 1 ? '' : 's'} (${mockProjection.avgPct}% avg)`
+                : mockProjection.source === 'quizzes'
+                ? `Estimated from quiz accuracy (${mockProjection.avgPct}%) until you finish a mock`
+                : 'Take a quiz or mock test to benchmark against your goal score'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 print:hidden">
+            {editingGoal ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const val = Number(goalDraft);
+                  if (Number.isFinite(val)) saveTargetScore(val);
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="number"
+                  min={10}
+                  max={maxExamMarks}
+                  value={goalDraft}
+                  onChange={(e) => setGoalDraft(e.target.value)}
+                  className="w-20 h-8 px-2 text-xs font-mono border border-[#CBD5E1] rounded-md text-[#0F172A] tabular-nums"
+                  aria-label={`Target ${scoreScaleExam} score`}
+                />
+                <span className="text-xs text-[#64748B] font-mono">/ {maxExamMarks}</span>
+                <button
+                  type="submit"
+                  className="px-2.5 h-8 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-md"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingGoal(false)}
+                  className="px-2 h-8 text-xs text-[#64748B] hover:text-[#0F172A]"
+                >
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setGoalDraft(String(targetScore));
+                  setEditingGoal(true);
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC] rounded-md whitespace-nowrap shrink-0"
+              >
+                Edit goal ({targetScore}/{maxExamMarks})
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div className="md:col-span-5 space-y-2.5">
+            <div className="flex items-baseline justify-between gap-2 tabular-nums">
+              <div>
+                <span className="font-mono text-2xl font-semibold text-[#0F172A]">
+                  {mockProjection.source === 'none' ? '—' : mockProjection.projectedMarks}
+                </span>
+                <span className="text-xs text-[#64748B] font-mono"> / {targetScore} goal</span>
+              </div>
+              <span
+                className={`text-xs font-mono font-semibold ${
+                  mockProjection.source === 'none'
+                    ? 'text-[#64748B]'
+                    : mockProjection.gap === 0
+                    ? 'text-[#15803D]'
+                    : 'text-[#B45309]'
+                }`}
+              >
+                {mockProjection.source === 'none'
+                  ? `Goal: ${mockProjection.targetPct}%`
+                  : mockProjection.gap === 0
+                  ? 'Goal reached'
+                  : `${mockProjection.gap} marks to go`}
+              </span>
+            </div>
+
+            <div className="relative h-2.5 bg-[#F1F5F9] rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, mockProjection.avgPct)}%`,
+                  backgroundColor: mockProjection.gap === 0 && mockProjection.source !== 'none' ? '#15803D' : '#1D4ED8',
+                }}
+              />
+              <div
+                className="absolute top-0 bottom-0 w-0.5 bg-[#0F172A]"
+                style={{ left: `${Math.min(99, mockProjection.targetPct)}%` }}
+                title={`Target: ${targetScore}/${maxExamMarks}`}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] font-mono text-[#64748B] tabular-nums">
+              <span>0</span>
+              <span>Target {mockProjection.targetPct}%</span>
+              <span>{maxExamMarks}</span>
+            </div>
+          </div>
+
+          <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {mockProjection.subjectGaps.map((item) => (
+              <div
+                key={item.subject}
+                className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#0F172A] truncate">{item.subject}</p>
+                  <p className="text-[11px] text-[#64748B] tabular-nums">
+                    {item.accuracy !== null ? `${item.accuracy}% acc` : 'No quizzes'}
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums shrink-0">
+                  {mockProjection.source === 'none' || mockProjection.gap === 0
+                    ? '—'
+                    : `+${item.marksNeeded}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Automated Data-Driven Study Optimization Insights */}
       {insights.length > 0 && (
         <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
@@ -819,6 +1126,182 @@ export function AnalyticsDashboard({
           )}
         </div>
       </section>
+
+      {/* Parent / Mentor Weekly Digest Modal */}
+      {showDigest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-lg bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#0F172A]">Weekly Progress Digest</h3>
+                <p className="text-xs text-[#64748B]">Shareable summary for parents or mentors · {profile.examTrack} Track</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDigest(false)}
+                className="text-[#64748B] hover:text-[#0F172A] p-1 print:hidden"
+                aria-label="Close weekly digest"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                <p className="text-[#64748B]">Study hours (7d)</p>
+                <p className="font-mono text-lg font-semibold text-[#0F172A] tabular-nums">{weekly.thisWeekHours.toFixed(1)}h</p>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                <p className="text-[#64748B]">Quiz accuracy</p>
+                <p className="font-mono text-lg font-semibold text-[#0F172A] tabular-nums">
+                  {overallAccuracy !== null ? `${overallAccuracy}%` : '—'}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                <p className="text-[#64748B]">Current streak</p>
+                <p className="font-mono text-lg font-semibold text-[#0F172A] tabular-nums">{streak.currentStreak} days</p>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                <p className="text-[#64748B]">Latest mock</p>
+                <p className="font-mono text-lg font-semibold text-[#0F172A] tabular-nums">
+                  {latestMock ? `${latestMock.score}/${latestMock.maxScore}` : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-[#334155] space-y-1">
+              <p className="font-semibold text-[#0F172A]">Focus areas for next week</p>
+              {weakTopics.length > 0 ? (
+                <ul className="list-disc list-inside space-y-0.5">
+                  {weakTopics.slice(0, 4).map((t) => (
+                    <li key={t.key}>{t.subject}: {t.topic} ({t.accuracy}% accuracy)</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[#64748B]">No weak topics below 60% flagged right now.</p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0] print:hidden">
+              <button
+                type="button"
+                onClick={async () => {
+                  const summary = [
+                    `Pravaah Prep — Weekly Study Digest (${profile.displayName}, ${profile.examTrack})`,
+                    `• Hours studied (last 7 days): ${weekly.thisWeekHours.toFixed(1)}h (daily target: ${profile.dailyTargetHours}h)`,
+                    `• Quiz accuracy: ${overallAccuracy !== null ? `${overallAccuracy}% (${correctAttempts}/${totalAttempts})` : 'No quizzes yet'}`,
+                    `• Current study streak: ${streak.currentStreak} day(s)`,
+                    `• Latest mock test: ${latestMock ? `${latestMock.score}/${latestMock.maxScore}` : 'None yet'}`,
+                    weakTopics.length > 0
+                      ? `• Weak topics to prioritize: ${weakTopics.slice(0, 4).map((w) => `${w.topic} (${w.accuracy}%)`).join(', ')}`
+                      : '• Weak topics: None flagged below 60%',
+                  ].join('\n');
+                  await navigator.clipboard.writeText(summary);
+                  setDigestCopied(true);
+                  setTimeout(() => setDigestCopied(false), 2000);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg"
+              >
+                {digestCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {digestCopied ? 'Copied summary' : 'Copy for email / WhatsApp'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC]"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily 5-Minute Warm-Up Modal */}
+      {showWarmup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 print:hidden">
+          <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#0F172A]">Daily 5-minute warm-up ({scoreScaleExam})</h3>
+                <p className="text-xs text-[#64748B]">Lock in your momentum with 2 conceptual MCQs + 1 numerical problem</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWarmup(false)}
+                className="text-[#64748B] hover:text-[#0F172A] p-1"
+                aria-label="Close warm-up"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {warmupLoading && (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#64748B]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
+                Preparing your personalized warm-up set...
+              </div>
+            )}
+
+            {warmupError && (
+              <div className="p-3 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{warmupError}</span>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {warmupQuestions.map((q, idx) => {
+                const picked = warmupAnswers[idx];
+                const answered = picked !== undefined;
+                return (
+                  <div key={idx} className="p-4 border border-[#E2E8F0] rounded-lg space-y-2.5 bg-[#F8FAFC]/60">
+                    <p className="text-[11px] font-medium text-[#64748B]">
+                      Q{idx + 1} · {q.subject} · {q.topic} · {q.format === 'numerical' ? 'Numerical' : 'MCQ'}
+                    </p>
+                    <p className="text-sm font-medium text-[#0F172A]">{q.question}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {q.options.map((opt, optIdx) => {
+                        const isRight = optIdx === q.correctIndex;
+                        const isSel = optIdx === picked;
+                        let cls = 'bg-white border-[#CBD5E1] text-[#0F172A] hover:border-[#1D4ED8]';
+                        if (answered) {
+                          if (isRight) cls = 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]';
+                          else if (isSel) cls = 'bg-[#FEF2F2] border-[#FCA5A5] text-[#7F1D1D]';
+                          else cls = 'bg-white border-[#E2E8F0] text-[#64748B]';
+                        }
+                        return (
+                          <button
+                            key={optIdx}
+                            type="button"
+                            disabled={answered}
+                            onClick={() => setWarmupAnswers((prev) => ({ ...prev, [idx]: optIdx }))}
+                            className={`text-left px-3 py-2 text-xs rounded-lg border transition-colors ${cls}`}
+                          >
+                            <span className="font-mono font-semibold mr-1.5">{String.fromCharCode(65 + optIdx)}.</span>
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {answered && (
+                      <p className="text-xs text-[#334155] flex items-start gap-1.5 pt-1">
+                        {picked === q.correctIndex ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
+                        )}
+                        <span>{q.explanation}</span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

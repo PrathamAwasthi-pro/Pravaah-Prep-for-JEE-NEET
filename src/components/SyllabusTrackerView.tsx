@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { SUBJECT_COLORS, type ExamTrack, type ExamType, type Subject } from '../lib/curriculum';
+import { ALL_SUBJECTS, getSubjectsForTrack, SUBJECT_COLORS, type ExamTrack, type ExamType, type Subject } from '../lib/curriculum';
 import { CHAPTER_WEIGHTAGE_CATALOG } from '../lib/formulaLibrary';
 import { makeChapterId } from '../lib/workspaceExtensions';
 import type { SyllabusProgressRecord, SyllabusStatus } from '../lib/types';
@@ -25,7 +25,7 @@ export function SyllabusTrackerView({
   onSetStatus,
   onPracticeTopic,
 }: SyllabusTrackerViewProps) {
-  const [examFilter, setExamFilter] = useState<'All' | 'JEE' | 'NEET'>(
+  const [examFilter, setExamFilter] = useState<'All' | ExamType>(
     examTrack === 'Both' ? 'All' : examTrack
   );
   const [subjectFilter, setSubjectFilter] = useState<'All' | Subject>('All');
@@ -43,11 +43,17 @@ export function SyllabusTrackerView({
 
   const relevantCatalog = useMemo(() => {
     return CHAPTER_WEIGHTAGE_CATALOG.filter((item) => {
-      if (examFilter === 'JEE' && item.exam === 'NEET') return false;
-      if (examFilter === 'NEET' && item.exam === 'JEE') return false;
-      return true;
+      if (examFilter === 'All') return true;
+      if (examFilter === 'JEE') return item.exam === 'JEE' || item.exam === 'Both';
+      if (examFilter === 'NEET') return item.exam === 'NEET' || item.exam === 'Both';
+      return item.exam === 'UPSC';
     });
   }, [examFilter]);
+
+  const subjectFilterOptions = useMemo(
+    () => (examFilter === 'All' ? ALL_SUBJECTS : getSubjectsForTrack(examFilter)),
+    [examFilter]
+  );
 
   const metrics = useMemo(() => {
     const total = relevantCatalog.length;
@@ -135,12 +141,20 @@ export function SyllabusTrackerView({
       <div className="flex flex-wrap items-center gap-3">
         <select
           value={examFilter}
-          onChange={(e) => setExamFilter(e.target.value as 'All' | 'JEE' | 'NEET')}
+          onChange={(e) => {
+            const next = e.target.value as 'All' | ExamType;
+            setExamFilter(next);
+            const allowed = next === 'All' ? ALL_SUBJECTS : getSubjectsForTrack(next);
+            if (subjectFilter !== 'All' && !allowed.includes(subjectFilter)) {
+              setSubjectFilter('All');
+            }
+          }}
           className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A]"
         >
-          <option value="All">JEE & NEET</option>
+          <option value="All">All exams (JEE, NEET & UPSC)</option>
           <option value="JEE">JEE only</option>
           <option value="NEET">NEET only</option>
+          <option value="UPSC">UPSC only</option>
         </select>
 
         <select
@@ -149,10 +163,9 @@ export function SyllabusTrackerView({
           className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A]"
         >
           <option value="All">All subjects</option>
-          <option value="Physics">Physics</option>
-          <option value="Chemistry">Chemistry</option>
-          <option value="Mathematics">Mathematics</option>
-          <option value="Biology">Biology</option>
+          {subjectFilterOptions.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
         </select>
 
         <select
@@ -196,7 +209,7 @@ export function SyllabusTrackerView({
                 const id = makeChapterId(item.subject, item.topic);
                 const status = statusMap.get(id) ?? 'not_started';
                 const drillExam: ExamType =
-                  item.exam === 'NEET' ? 'NEET' : item.exam === 'JEE' ? 'JEE' : examTrack === 'NEET' ? 'NEET' : 'JEE';
+                  item.exam === 'Both' ? (examTrack === 'NEET' ? 'NEET' : 'JEE') : item.exam;
 
                 return (
                   <tr key={id} className="hover:bg-[#F8FAFC]">

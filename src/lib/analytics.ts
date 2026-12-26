@@ -18,6 +18,15 @@ export interface DailyStudyPoint {
   Chemistry: number;
   Mathematics: number;
   Biology: number;
+  Polity: number;
+  History: number;
+  Geography: number;
+  Economy: number;
+  Environment: number;
+  'Science & Tech': number;
+  Ethics: number;
+  CSAT: number;
+  'Current Affairs': number;
 }
 
 export interface AccuracyTrendPoint {
@@ -56,6 +65,15 @@ export function buildDailyStudySeries(logs: StudyLog[], days: number): DailyStud
       Chemistry: 0,
       Mathematics: 0,
       Biology: 0,
+      Polity: 0,
+      History: 0,
+      Geography: 0,
+      Economy: 0,
+      Environment: 0,
+      'Science & Tech': 0,
+      Ethics: 0,
+      CSAT: 0,
+      'Current Affairs': 0,
     });
   }
 
@@ -94,7 +112,7 @@ export function buildAccuracyTrend(attempts: QuizAttempt[], maxPoints = 14): Acc
 export function buildTopicDiagnostics(attempts: QuizAttempt[]): TopicStat[] {
   const grouped = new Map<
     string,
-    { exam: 'JEE' | 'NEET'; subject: Subject; topic: string; total: number; correct: number; timeSum: number }
+    { exam: 'JEE' | 'NEET' | 'UPSC'; subject: Subject; topic: string; total: number; correct: number; timeSum: number }
   >();
 
   for (const a of attempts) {
@@ -222,7 +240,7 @@ export interface OptimizationInsight {
   detail: string;
   actionLabel?: string;
   actionType?: 'practice' | 'schedule' | 'log';
-  exam?: 'JEE' | 'NEET';
+  exam?: 'JEE' | 'NEET' | 'UPSC';
   subject?: Subject;
   topic?: string;
 }

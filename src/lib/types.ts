@@ -119,15 +119,29 @@ export interface TopicStat {
   status: 'Weak' | 'Improving' | 'Strong';
 }
 
+export type QuestionFormat = 'mcq' | 'numerical' | 'assertion-reason' | 'match-column';
+
 export interface GeneratedQuestion {
   exam: ExamType;
   subject: Subject;
   topic: string;
   difficulty: DifficultyLevel;
+  format?: QuestionFormat;
   question: string;
   options: string[];
   correctIndex: number;
+  numericAnswer?: number;
+  tolerance?: number;
   explanation: string;
+}
+
+export interface NcertRecallItem {
+  id: string;
+  kind: 'true-false' | 'fill-blank';
+  statement: string;
+  answer: string;
+  explanation: string;
+  trapNote: string;
 }
 
 export interface GeneratedPlanTask {
@@ -231,11 +245,52 @@ export interface GroupNote {
   createdAt?: Timestamp | null;
 }
 
+export type ErrorTag =
+  | 'Conceptual gap'
+  | 'Silly calculation'
+  | 'Misread question'
+  | 'Time pressure'
+  | 'Guess';
+
+export interface ScannedFlashcard {
+  front: string;
+  back: string;
+  subject: Subject;
+  topic: string;
+}
+
+export interface AudioSegment {
+  heading: string;
+  text: string;
+}
+
+export interface AudioScriptResponse {
+  title: string;
+  estimatedSeconds: number;
+  segments: AudioSegment[];
+}
+
+export interface PyqSample {
+  yearTag: string;
+  concept: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  frequencyNote: string;
+}
+
 export type AppView =
   | 'dashboard'
   | 'doubt-solver'
   | 'quiz'
   | 'mock-tests'
+  | 'ncert-recall'
+  | 'concept-lab'
+  | 'visual-drills'
+  | 'pyq-vault'
+  | 'audio-revision'
+  | 'rank-predictor'
   | 'planner'
   | 'weak-topics'
   | 'mistakes'
@@ -244,3 +299,4 @@ export type AppView =
   | 'study-log'
   | 'groups'
   | 'leaderboard';
+

@@ -22,7 +22,7 @@ export function AuthScreen({ onSignIn, error, loading }: AuthScreenProps) {
               Modules
             </a>
             <a href="#tracks" className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0">
-              JEE & NEET
+              JEE, NEET & UPSC
             </a>
           </nav>
           <button
@@ -40,13 +40,13 @@ export function AuthScreen({ onSignIn, error, loading }: AuthScreenProps) {
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
             <p className="text-xs font-medium text-[#475569]">
-              JEE Main & Advanced <span aria-hidden="true" className="mx-1.5 text-[#CBD5E1]">·</span> NEET UG
+              JEE Main & Advanced <span aria-hidden="true" className="mx-1.5 text-[#CBD5E1]">·</span> NEET UG <span aria-hidden="true" className="mx-1.5 text-[#CBD5E1]">·</span> UPSC CSE
             </p>
             <h1 className="font-display text-[clamp(2.25rem,4vw,3.35rem)] font-bold leading-[1.08] tracking-tight text-[#0F172A]">
               Study with precision, fix weak topics faster
             </h1>
             <p className="text-base text-[#475569] leading-relaxed max-w-xl">
-              Combine an interactive AI quiz tutor, a personalized daily study planner, and live performance analytics across Physics, Chemistry, Mathematics, and Biology.
+              Combine an interactive AI quiz tutor, a personalized daily study planner, and live performance analytics across JEE, NEET, and UPSC Civil Services (Prelims, CSAT & Mains).
             </p>
 
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -82,7 +82,7 @@ export function AuthScreen({ onSignIn, error, loading }: AuthScreenProps) {
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#E2E8F0] to-[#CBD5E1] text-[#334155] p-8 text-center">
-                <p className="font-display text-lg font-semibold">Focused JEE & NEET Preparation</p>
+                <p className="font-display text-lg font-semibold">Focused JEE, NEET & UPSC Preparation</p>
               </div>
             )}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-6">
@@ -122,7 +122,7 @@ export function AuthScreen({ onSignIn, error, loading }: AuthScreenProps) {
       </main>
 
       <footer className="border-t border-[#E2E8F0] py-5 px-6 text-center text-xs text-[#64748B]">
-        Pravaah Prep — Built for JEE and NEET aspirants
+        Pravaah Prep — Built for JEE, NEET, and UPSC aspirants
       </footer>
     </div>
   );

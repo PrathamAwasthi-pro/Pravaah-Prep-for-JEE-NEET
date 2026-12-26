@@ -18,9 +18,15 @@ service cloud.firestore {
     function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
     function isValidId(id) { return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
     function isValidDateString(d) { return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$'); }
-    function isValidExam(e) { return e == 'JEE' || e == 'NEET'; }
-    function isValidExamTrack(t) { return t == 'JEE' || t == 'NEET' || t == 'Both'; }
-    function isValidSubject(s) { return s == 'Physics' || s == 'Chemistry' || s == 'Mathematics' || s == 'Biology'; }
+    function isValidExam(e) { return e in ['JEE', 'NEET', 'UPSC']; }
+    function isValidExamTrack(t) { return t in ['JEE', 'NEET', 'UPSC', 'Both']; }
+    function isValidSubject(s) {
+      return s in [
+        'Physics', 'Chemistry', 'Mathematics', 'Biology',
+        'Polity', 'History', 'Geography', 'Economy', 'Environment',
+        'Science & Tech', 'Ethics', 'CSAT', 'Current Affairs'
+      ];
+    }
     function isValidPriority(p) { return p == 'High' || p == 'Medium' || p == 'Low'; }
     function isValidTaskStatus(st) { return st == 'pending' || st == 'completed'; }
     function isValidDifficulty(df) { return df == 'Foundation' || df == 'Moderate' || df == 'Exam Level'; }

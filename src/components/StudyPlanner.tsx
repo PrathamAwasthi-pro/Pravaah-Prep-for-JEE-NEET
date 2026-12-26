@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Bell,
   CalendarPlus,
   CheckCircle2,
   Circle,
   Clock,
+  Download,
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -15,6 +18,7 @@ import {
 import {
   addDays,
   formatShortDate,
+  getDefaultExamForTrack,
   getSubjectsForTrack,
   SUBJECTS_BY_EXAM,
   TOPICS_BY_SUBJECT,
@@ -23,11 +27,12 @@ import {
   type Subject,
   type TaskPriority,
 } from '../lib/curriculum';
-import type { GeneratedPlanTask, StudyTask, TopicStat, UserProfile } from '../lib/types';
+import type { GeneratedPlanTask, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
 
 interface StudyPlannerProps {
   profile: UserProfile;
   tasks: StudyTask[];
+  logs?: StudyLog[];
   weakTopics: TopicStat[];
   onCreateTask: (input: {
     title: string;
@@ -73,6 +78,7 @@ interface StudyPlannerProps {
 export function StudyPlanner({
   profile,
   tasks,
+  logs = [],
   weakTopics,
   onCreateTask,
   onCreateTasksBatch,
@@ -91,9 +97,11 @@ export function StudyPlanner({
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [exam, setExam] = useState<ExamType>(profile.examTrack === 'NEET' ? 'NEET' : 'JEE');
-  const [subject, setSubject] = useState<Subject>('Physics');
-  const [topic, setTopic] = useState(TOPICS_BY_SUBJECT.Physics[0]);
+  const defaultExam = getDefaultExamForTrack(profile.examTrack);
+  const defaultSubject = SUBJECTS_BY_EXAM[defaultExam][0];
+  const [exam, setExam] = useState<ExamType>(defaultExam);
+  const [subject, setSubject] = useState<Subject>(defaultSubject);
+  const [topic, setTopic] = useState(TOPICS_BY_SUBJECT[defaultSubject][0]);
   const [plannedDate, setPlannedDate] = useState(today);
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [priority, setPriority] = useState<TaskPriority>('High');
@@ -108,6 +116,9 @@ export function StudyPlanner({
   const [planError, setPlanError] = useState<string | null>(null);
   const [previewPlan, setPreviewPlan] = useState<GeneratedPlanTask[] | null>(null);
   const [committingPlan, setCommittingPlan] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
   const [loggedTaskIds, setLoggedTaskIds] = useState<Set<string>>(new Set());
 
   const [lastTrigger, setLastTrigger] = useState(openNewTrigger);
@@ -267,8 +278,164 @@ export function StudyPlanner({
     .reduce((sum, t) => sum + t.durationMinutes, 0);
   const completedCount = tasks.filter((t) => t.status === 'completed').length;
 
+  const weekStart = addDays(today, -6);
+  const weeklyTasks = useMemo(
+    () => tasks.filter((t) => t.plannedDate >= weekStart && t.plannedDate <= today),
+    [tasks, weekStart, today]
+  );
+  const weeklyPlannedHours = useMemo(
+    () => weeklyTasks.reduce((sum, t) => sum + t.durationMinutes, 0) / 60,
+    [weeklyTasks]
+  );
+  const weeklyLoggedHours = useMemo(
+    () =>
+      logs
+        .filter((l) => l.date >= weekStart && l.date <= today)
+        .reduce((sum, l) => sum + l.hours, 0),
+    [logs, weekStart, today]
+  );
+  const weeklyCompletionRate = useMemo(() => {
+    if (weeklyTasks.length === 0) return null;
+    const done = weeklyTasks.filter((t) => t.status === 'completed').length;
+    return Math.round((done / weeklyTasks.length) * 100);
+  }, [weeklyTasks]);
+
+  const overdueTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.status === 'pending' && t.plannedDate < today)
+        .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate)),
+    [tasks, today]
+  );
+
+  const handleRescheduleOverdue = async () => {
+    if (overdueTasks.length === 0) return;
+    setRescheduling(true);
+    try {
+      // Spread overdue tasks across upcoming days without overloading any single day
+      const dailyCapMins = Math.max(60, Math.round(profile.dailyTargetHours * 60));
+      const dayLoad: Record<string, number> = {};
+      tasks
+        .filter((t) => t.status === 'pending' && t.plannedDate >= today)
+        .forEach((t) => {
+          dayLoad[t.plannedDate] = (dayLoad[t.plannedDate] ?? 0) + t.durationMinutes;
+        });
+
+      for (const task of overdueTasks) {
+        let offset = 0;
+        let chosenDate = today;
+        while (offset < 14) {
+          const candidate = addDays(today, offset);
+          const load = dayLoad[candidate] ?? 0;
+          if (load + task.durationMinutes <= dailyCapMins || offset === 13) {
+            chosenDate = candidate;
+            break;
+          }
+          offset += 1;
+        }
+        dayLoad[chosenDate] = (dayLoad[chosenDate] ?? 0) + task.durationMinutes;
+        await onUpdateTask(task.id, {
+          title: task.title,
+          exam: task.exam,
+          subject: task.subject,
+          topic: task.topic,
+          plannedDate: chosenDate,
+          durationMinutes: task.durationMinutes,
+          priority: task.priority,
+          notes: task.notes,
+        });
+      }
+    } finally {
+      setRescheduling(false);
+    }
+  };
+
+  const handleExportIcs = () => {
+    const pending = tasks.filter((t) => t.status === 'pending');
+    if (pending.length === 0) return;
+    const esc = (s: string) => s.replace(/[,;\\]/g, '\\$&').replace(/\n/g, '\\n');
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Pravaah Prep//Study Planner//EN',
+      'CALSCALE:GREGORIAN',
+    ];
+    pending.forEach((t, idx) => {
+      const compactDate = t.plannedDate.replace(/-/g, '');
+      const startHour = 9 + (idx % 8);
+      const endTotalMins = startHour * 60 + t.durationMinutes;
+      const endH = Math.min(23, Math.floor(endTotalMins / 60));
+      const endM = endTotalMins % 60;
+      const dtStart = `${compactDate}T${String(startHour).padStart(2, '0')}0000`;
+      const dtEnd = `${compactDate}T${String(endH).padStart(2, '0')}${String(endM).padStart(2, '0')}00`;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${t.id}@pravaahprep.local`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        `SUMMARY:${esc(`[${t.exam}] ${t.title}`)}`,
+        `DESCRIPTION:${esc(`${t.subject} - ${t.topic}${t.notes ? ` | ${t.notes}` : ''}`)}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT15M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${esc(`Study block: ${t.title}`)}`,
+        'END:VALARM',
+        'END:VEVENT'
+      );
+    });
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pravaah-study-plan-${today}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleReminders = async () => {
+    if (remindersEnabled) {
+      setRemindersEnabled(false);
+      setReminderNotice(null);
+      return;
+    }
+    const todayPending = tasks.filter((t) => t.status === 'pending' && t.plannedDate === today).length;
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      const perm =
+        Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission();
+      if (perm === 'granted') {
+        setRemindersEnabled(true);
+        setReminderNotice(`Reminders active (${todayPending} task${todayPending === 1 ? '' : 's'} due today).`);
+        new Notification('Pravaah Prep Reminders Active', {
+          body: todayPending > 0 ? `You have ${todayPending} pending study block(s) today.` : 'No pending tasks today.',
+        });
+        return;
+      }
+    }
+    setRemindersEnabled(true);
+    setReminderNotice(`In-app reminder active (${todayPending} pending today). Enable browser notifications for pop-ups.`);
+  };
+
   return (
     <div className="space-y-6">
+      {reminderNotice && (
+        <div className="px-4 py-2 text-xs font-medium text-[#1E40AF] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex items-center justify-between gap-2">
+          <span>{reminderNotice}</span>
+          <button
+            type="button"
+            onClick={() => setReminderNotice(null)}
+            className="text-[#1D4ED8] hover:text-[#1E3A8A]"
+            aria-label="Dismiss reminder notice"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Header action bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="text-xs text-[#64748B] tabular-nums">
@@ -283,7 +450,28 @@ export function StudyPlanner({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleToggleReminders()}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              remindersEnabled
+                ? 'text-[#1D4ED8] bg-[#EFF6FF] border-[#BFDBFE]'
+                : 'text-[#334155] bg-white border-[#CBD5E1] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            {remindersEnabled ? 'Reminders on' : 'Reminders'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportIcs}
+            disabled={tasks.filter((t) => t.status === 'pending').length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export .ics
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -457,6 +645,7 @@ export function StudyPlanner({
               >
                 <option value="JEE">JEE</option>
                 <option value="NEET">NEET</option>
+                <option value="UPSC">UPSC</option>
               </select>
             </label>
 
@@ -563,6 +752,57 @@ export function StudyPlanner({
           </div>
         </form>
       )}
+
+      {/* Adaptive Weekly Review & Overdue Rescheduler */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 flex-1">
+          <div>
+            <p className="text-[11px] font-medium text-[#64748B]">7-day planned</p>
+            <p className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+              {weeklyPlannedHours.toFixed(1)}h
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-[#64748B]">7-day logged</p>
+            <p className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+              {weeklyLoggedHours.toFixed(1)}h
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-[#64748B]">Completion rate</p>
+            <p className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+              {weeklyCompletionRate !== null ? `${weeklyCompletionRate}%` : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-[#64748B]">Overdue pending</p>
+            <p
+              className={`font-mono text-sm font-semibold tabular-nums ${
+                overdueTasks.length > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
+              }`}
+            >
+              {overdueTasks.length}
+            </p>
+          </div>
+        </div>
+        {overdueTasks.length > 0 && (
+          <button
+            type="button"
+            onClick={handleRescheduleOverdue}
+            disabled={rescheduling}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F172A] bg-[#F1F5F9] hover:bg-[#E2E8F0] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            {rescheduling ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
+            {rescheduling
+              ? 'Rescheduling...'
+              : `Reschedule ${overdueTasks.length} overdue`}
+          </button>
+        )}
+      </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">

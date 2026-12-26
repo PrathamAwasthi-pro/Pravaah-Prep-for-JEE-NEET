@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Check, LogOut, Plus, Send, Users } from 'lucide-react';
+import { Copy, Check, LogOut, Pause, Play, Plus, Send, Users } from 'lucide-react';
 import { ALL_SUBJECTS, type ExamTrack, type Subject } from '../lib/curriculum';
 import {
   createStudyGroupRoom,
@@ -48,9 +48,28 @@ export function StudyGroupsView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [noteSubject, setNoteSubject] = useState<Subject>('Physics');
+  const [noteSubject, setNoteSubject] = useState<Subject>(examTrack === 'UPSC' ? 'Polity' : 'Physics');
   const [noteText, setNoteText] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+
+  // Silent group focus room timer
+  const [focusPresetMin, setFocusPresetMin] = useState<25 | 50>(50);
+  const [focusLeftSec, setFocusLeftSec] = useState<number>(50 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
+
+  useEffect(() => {
+    if (!focusRunning) return;
+    const id = window.setInterval(() => {
+      setFocusLeftSec((prev) => {
+        if (prev <= 1) {
+          setFocusRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [focusRunning]);
 
   useEffect(() => {
     if (!selectedGroupId && memberships.length > 0) {
@@ -250,7 +269,8 @@ export function StudyGroupsView({
             >
               <option value="JEE">JEE</option>
               <option value="NEET">NEET</option>
-              <option value="Both">Both</option>
+              <option value="UPSC">UPSC</option>
+              <option value="Both">All exams</option>
             </select>
             <input
               type="number"
@@ -366,6 +386,63 @@ export function StudyGroupsView({
                         className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-[#E2E8F0] px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
                       >
                         <LogOut className="h-3.5 w-3.5" /> Leave
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-medium text-[#64748B]">Silent focus room:</span>
+                      <span className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                        {String(Math.floor(focusLeftSec / 60)).padStart(2, '0')}:
+                        {String(focusLeftSec % 60).padStart(2, '0')}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {([25, 50] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => {
+                              setFocusRunning(false);
+                              setFocusPresetMin(m);
+                              setFocusLeftSec(m * 60);
+                            }}
+                            className={`px-2 py-0.5 rounded border font-mono text-[11px] ${
+                              focusPresetMin === m
+                                ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                                : 'border-[#E2E8F0] text-[#475569]'
+                            }`}
+                          >
+                            {m}m
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFocusRunning((r) => !r)}
+                        className="inline-flex items-center gap-1 rounded-md bg-[#1D4ED8] px-3 py-1 text-xs font-medium text-white hover:bg-[#1E40AF]"
+                      >
+                        {focusRunning ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                        {focusRunning ? 'Pause' : 'Start focus'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (!selectedGroupId) return;
+                          await postGroupNote(
+                            selectedGroupId,
+                            uid,
+                            displayLabel,
+                            noteSubject,
+                            `Started a ${focusPresetMin}-min silent deep-work block.`
+                          );
+                          await loadSelectedGroup(selectedGroupId);
+                        }}
+                        className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                      >
+                        Check in
                       </button>
                     </div>
                   </div>

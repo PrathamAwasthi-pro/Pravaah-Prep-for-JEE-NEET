@@ -18,7 +18,13 @@ import {
   type Subject,
 } from '../lib/curriculum';
 import { useVoiceInput } from '../lib/useVoiceInput';
-import type { ChatMessage, GeneratedQuestion, QuizAttempt, TopicStat } from '../lib/types';
+import type {
+  ChatMessage,
+  GeneratedQuestion,
+  QuestionFormat,
+  QuizAttempt,
+  TopicStat,
+} from '../lib/types';
 
 interface QuizChatbotProps {
   initialTarget: { exam: ExamType; subject: Subject; topic: string } | null;
@@ -65,10 +71,12 @@ export function QuizChatbot({
   const [subject, setSubject] = useState<Subject>('Physics');
   const [topic, setTopic] = useState<string>(TOPICS_BY_SUBJECT.Physics[0]);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('Moderate');
+  const [questionFormat, setQuestionFormat] = useState<QuestionFormat>('mcq');
 
   // Quiz state
   const [currentQuestion, setCurrentQuestion] = useState<GeneratedQuestion | null>(null);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [numericInput, setNumericInput] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizError, setQuizError] = useState<string | null>(null);
@@ -133,6 +141,7 @@ export function QuizChatbot({
     setQuizLoading(true);
     setQuizError(null);
     setSelectedOption(null);
+    setNumericInput('');
     setIsSubmitted(false);
     setElapsedSeconds(0);
 
@@ -145,7 +154,7 @@ export function QuizChatbot({
       const res = await fetch('/api/quiz/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam, subject, topic, difficulty, avoidQuestions }),
+        body: JSON.stringify({ exam, subject, topic, difficulty, questionFormat, avoidQuestions }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -160,7 +169,22 @@ export function QuizChatbot({
   };
 
   const submitAnswer = async () => {
-    if (!currentQuestion || selectedOption === null || isSubmitted) return;
+    if (!currentQuestion || isSubmitted) return;
+    let resolvedSelected = selectedOption;
+    if (currentQuestion.format === 'numerical' && typeof currentQuestion.numericAnswer === 'number') {
+      const parsed = Number(numericInput.trim());
+      if (!Number.isFinite(parsed)) {
+        setQuizError('Enter a valid number to submit.');
+        return;
+      }
+      const tol = currentQuestion.tolerance ?? 0.1;
+      const isRight = Math.abs(parsed - currentQuestion.numericAnswer) <= tol;
+      resolvedSelected = isRight
+        ? currentQuestion.correctIndex
+        : (currentQuestion.correctIndex + 1) % 4;
+      setSelectedOption(resolvedSelected);
+    }
+    if (resolvedSelected === null) return;
     setIsSubmitted(true);
     setSavingAttempt(true);
     setQuizError(null);
@@ -172,7 +196,7 @@ export function QuizChatbot({
         difficulty: currentQuestion.difficulty,
         question: currentQuestion.question,
         options: currentQuestion.options,
-        selectedIndex: selectedOption,
+        selectedIndex: resolvedSelected,
         correctIndex: currentQuestion.correctIndex,
         explanation: currentQuestion.explanation,
         timeSeconds: Math.max(1, elapsedSeconds),
@@ -257,7 +281,7 @@ export function QuizChatbot({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
           <label className="space-y-1">
             <span className="block text-xs font-medium text-[#475569]">Exam</span>
             <select
@@ -267,6 +291,7 @@ export function QuizChatbot({
             >
               <option value="JEE">JEE</option>
               <option value="NEET">NEET</option>
+              <option value="UPSC">UPSC</option>
             </select>
           </label>
 
@@ -313,6 +338,20 @@ export function QuizChatbot({
               <option value="Foundation">Foundation</option>
               <option value="Moderate">Moderate</option>
               <option value="Exam Level">Exam Level</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-[#475569]">Format</span>
+            <select
+              value={questionFormat}
+              onChange={(e) => setQuestionFormat(e.target.value as QuestionFormat)}
+              className="w-full h-10 px-3 text-sm bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]"
+            >
+              <option value="mcq">Single MCQ</option>
+              <option value="numerical">{exam === 'UPSC' ? 'Numerical (CSAT)' : 'Numerical (Sec B)'}</option>
+              <option value="assertion-reason">{exam === 'UPSC' ? 'Statement I & II' : 'Assertion–Reason'}</option>
+              <option value="match-column">{exam === 'UPSC' ? 'Match the Pairs' : 'Match the Column'}</option>
             </select>
           </label>
         </div>
@@ -384,46 +423,68 @@ export function QuizChatbot({
                   {currentQuestion.question}
                 </p>
 
-                <div className="space-y-2.5">
-                  {currentQuestion.options.map((option, idx) => {
-                    const isSelected = selectedOption === idx;
-                    const isCorrect = idx === currentQuestion.correctIndex;
-                    let cls =
-                      'w-full text-left px-4 py-3 rounded-lg border text-sm transition-colors flex items-start gap-3';
-                    if (isSubmitted) {
-                      if (isCorrect) {
-                        cls += ' bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]';
-                      } else if (isSelected && !isCorrect) {
-                        cls += ' bg-[#FEF2F2] border-[#FCA5A5] text-[#7F1D1D]';
+                {currentQuestion.format === 'numerical' && typeof currentQuestion.numericAnswer === 'number' ? (
+                  <div className="space-y-2.5">
+                    <label className="block text-xs font-medium text-[#475569]">
+                      Section-B numerical answer (integer or decimal)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      disabled={isSubmitted}
+                      value={numericInput}
+                      onChange={(e) => setNumericInput(e.target.value)}
+                      placeholder="Enter your calculated value..."
+                      className="w-full max-w-xs h-11 px-3.5 font-mono text-base bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+                    />
+                    {isSubmitted && (
+                      <p className="text-xs font-mono text-[#15803D]">
+                        Exact answer: {currentQuestion.numericAnswer}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {currentQuestion.options.map((option, idx) => {
+                      const isSelected = selectedOption === idx;
+                      const isCorrect = idx === currentQuestion.correctIndex;
+                      let cls =
+                        'w-full text-left px-4 py-3 rounded-lg border text-sm transition-colors flex items-start gap-3';
+                      if (isSubmitted) {
+                        if (isCorrect) {
+                          cls += ' bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]';
+                        } else if (isSelected && !isCorrect) {
+                          cls += ' bg-[#FEF2F2] border-[#FCA5A5] text-[#7F1D1D]';
+                        } else {
+                          cls += ' bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]';
+                        }
+                      } else if (isSelected) {
+                        cls += ' bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A]';
                       } else {
-                        cls += ' bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]';
+                        cls += ' bg-white border-[#CBD5E1] text-[#0F172A] hover:bg-[#F8FAFC]';
                       }
-                    } else if (isSelected) {
-                      cls += ' bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A]';
-                    } else {
-                      cls += ' bg-white border-[#CBD5E1] text-[#0F172A] hover:bg-[#F8FAFC]';
-                    }
 
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        disabled={isSubmitted}
-                        onClick={() => setSelectedOption(idx)}
-                        className={cls}
-                      >
-                        <span className="font-mono font-semibold shrink-0">{OPTION_LETTERS[idx]}.</span>
-                        <span className="flex-1 leading-snug">{option}</span>
-                        {isSubmitted && isCorrect && (
-                          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
-                        )}
-                        {isSubmitted && isSelected && !isCorrect && (
-                          <XCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={isSubmitted}
+                          onClick={() => setSelectedOption(idx)}
+                          className={cls}
+                        >
+                          <span className="font-mono font-semibold shrink-0">{OPTION_LETTERS[idx]}.</span>
+                          <span className="flex-1 leading-snug">{option}</span>
+                          {isSubmitted && isCorrect && (
+                            <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                          )}
+                          {isSubmitted && isSelected && !isCorrect && (
+                            <XCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {!isSubmitted ? (
                   <div className="flex items-center justify-between gap-3 pt-2">
@@ -438,7 +499,11 @@ export function QuizChatbot({
                     <button
                       type="button"
                       onClick={submitAnswer}
-                      disabled={selectedOption === null}
+                      disabled={
+                        currentQuestion.format === 'numerical' && typeof currentQuestion.numericAnswer === 'number'
+                          ? !numericInput.trim()
+                          : selectedOption === null
+                      }
                       className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-40 rounded-lg transition-colors"
                     >
                       Check answer
@@ -534,7 +599,7 @@ export function QuizChatbot({
         <div className="bg-white border border-[#E2E8F0] rounded-xl flex flex-col h-[560px]">
           <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-[#0F172A]">JEE & NEET Tutor Chat</h2>
+              <h2 className="text-sm font-semibold text-[#0F172A]">JEE, NEET & UPSC Tutor Chat</h2>
               <p className="text-xs text-[#64748B] truncate">
                 Focus: {exam} · {subject} · {topic}
               </p>

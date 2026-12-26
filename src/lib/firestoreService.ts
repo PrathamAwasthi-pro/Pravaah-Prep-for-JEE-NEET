@@ -422,6 +422,7 @@ export async function loadSamplePrepData(uid: string, track: ExamTrack): Promise
   const path = `users/${uid}`;
   const today = toLocalDateKey();
   const isNeetOnly = track === 'NEET';
+  const isUpscOnly = track === 'UPSC';
   const batch = writeBatch(db);
 
   try {
@@ -430,49 +431,82 @@ export async function loadSamplePrepData(uid: string, track: ExamTrack): Promise
       updatedAt: serverTimestamp(),
     });
 
-    const sampleTasks = [
-      {
-        title: 'Revise Electrostatic Potential & Gauss Law PYQs',
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Physics' as Subject,
-        topic: 'Electrostatics & Capacitance',
-        plannedDate: today,
-        durationMinutes: 90,
-        priority: 'High' as TaskPriority,
-        notes: 'Solve 20 mixed conceptual and numerical problems focusing on conductor cavities.',
-      },
-      {
-        title: 'Reaction mechanisms recap: GOC & Inductive Effects',
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Chemistry' as Subject,
-        topic: 'General Organic Chemistry',
-        plannedDate: today,
-        durationMinutes: 60,
-        priority: 'High' as TaskPriority,
-        notes: 'Compare acidity/basicity orders and resonance stability edge cases.',
-      },
-      isNeetOnly
-        ? {
-            title: 'NCERT line-by-line review: Lac Operon & Transcription',
-            exam: 'NEET' as ExamType,
-            subject: 'Biology' as Subject,
-            topic: 'Genetics & Molecular Inheritance',
-            plannedDate: addDays(today, 1),
-            durationMinutes: 75,
-            priority: 'Medium' as TaskPriority,
-            notes: 'Annotate enzyme roles and prokaryotic vs eukaryotic differences.',
-          }
-        : {
-            title: 'Timed drill: Definite Integration properties',
-            exam: 'JEE' as ExamType,
-            subject: 'Mathematics' as Subject,
-            topic: 'Definite & Indefinite Integration',
-            plannedDate: addDays(today, 1),
-            durationMinutes: 75,
-            priority: 'Medium' as TaskPriority,
-            notes: 'Practice King property and symmetry reductions under 3 minutes per problem.',
+    const sampleTasks = isUpscOnly
+      ? [
+          {
+            title: 'Revise Fundamental Rights & Constitutional Writs (Art 12–35)',
+            exam: 'UPSC' as ExamType,
+            subject: 'Polity' as Subject,
+            topic: 'Fundamental Rights & Duties',
+            plannedDate: today,
+            durationMinutes: 90,
+            priority: 'High' as TaskPriority,
+            notes: 'Compare Art 32 vs Art 226 writ scope and FRs restricted to citizens.',
           },
-    ];
+          {
+            title: 'Practice RBI Monetary Policy & Inflation MCQs',
+            exam: 'UPSC' as ExamType,
+            subject: 'Economy' as Subject,
+            topic: 'Inflation, CPI/WPI & Monetary Policy',
+            plannedDate: today,
+            durationMinutes: 60,
+            priority: 'High' as TaskPriority,
+            notes: 'Map Repo, SDF, CRR/SLR transmission and CPI vs GDP deflator traps.',
+          },
+          {
+            title: 'Modern History timeline drill: 1919–1947 milestones',
+            exam: 'UPSC' as ExamType,
+            subject: 'History' as Subject,
+            topic: 'Gandhian Era & Freedom Struggle',
+            plannedDate: addDays(today, 1),
+            durationMinutes: 75,
+            priority: 'Medium' as TaskPriority,
+            notes: 'Sequence Acts, pacts, round table conferences, and Quit India features.',
+          },
+        ]
+      : [
+          {
+            title: 'Revise Electrostatic Potential & Gauss Law PYQs',
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Physics' as Subject,
+            topic: 'Electrostatics & Capacitance',
+            plannedDate: today,
+            durationMinutes: 90,
+            priority: 'High' as TaskPriority,
+            notes: 'Solve 20 mixed conceptual and numerical problems focusing on conductor cavities.',
+          },
+          {
+            title: 'Reaction mechanisms recap: GOC & Inductive Effects',
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Chemistry' as Subject,
+            topic: 'General Organic Chemistry',
+            plannedDate: today,
+            durationMinutes: 60,
+            priority: 'High' as TaskPriority,
+            notes: 'Compare acidity/basicity orders and resonance stability edge cases.',
+          },
+          isNeetOnly
+            ? {
+                title: 'NCERT line-by-line review: Lac Operon & Transcription',
+                exam: 'NEET' as ExamType,
+                subject: 'Biology' as Subject,
+                topic: 'Genetics & Molecular Inheritance',
+                plannedDate: addDays(today, 1),
+                durationMinutes: 75,
+                priority: 'Medium' as TaskPriority,
+                notes: 'Annotate enzyme roles and prokaryotic vs eukaryotic differences.',
+              }
+            : {
+                title: 'Timed drill: Definite Integration properties',
+                exam: 'JEE' as ExamType,
+                subject: 'Mathematics' as Subject,
+                topic: 'Definite & Indefinite Integration',
+                plannedDate: addDays(today, 1),
+                durationMinutes: 75,
+                priority: 'Medium' as TaskPriority,
+                notes: 'Practice King property and symmetry reductions under 3 minutes per problem.',
+              },
+        ];
 
     sampleTasks.forEach((task, i) => {
       const id = makeSafeId(`seed_task_${i}`);
@@ -485,40 +519,75 @@ export async function loadSamplePrepData(uid: string, track: ExamTrack): Promise
       });
     });
 
-    const sampleLogs = [
-      {
-        date: addDays(today, -3),
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Physics' as Subject,
-        topic: 'Electrostatics & Capacitance',
-        hours: 2.5,
-        notes: 'Worked through electric flux and dipole torque problems.',
-      },
-      {
-        date: addDays(today, -2),
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Chemistry' as Subject,
-        topic: 'General Organic Chemistry',
-        hours: 3.0,
-        notes: 'Mapped carbocation rearrangement rules and aromaticity.',
-      },
-      {
-        date: addDays(today, -1),
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: (isNeetOnly ? 'Biology' : 'Mathematics') as Subject,
-        topic: isNeetOnly ? 'Genetics & Molecular Inheritance' : 'Definite & Indefinite Integration',
-        hours: 3.5,
-        notes: isNeetOnly ? 'Completed NCERT chapter summary & diagrams.' : 'Solved 25 integration exercises.',
-      },
-      {
-        date: today,
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Physics' as Subject,
-        topic: 'Current Electricity',
-        hours: 2.0,
-        notes: 'Kirchhoff loop problems and Wheatstone bridge practice.',
-      },
-    ];
+    const sampleLogs = isUpscOnly
+      ? [
+          {
+            date: addDays(today, -3),
+            exam: 'UPSC' as ExamType,
+            subject: 'Polity' as Subject,
+            topic: 'Fundamental Rights & Duties',
+            hours: 2.5,
+            notes: 'Revised Laxmikanth Part III and landmark SC cases.',
+          },
+          {
+            date: addDays(today, -2),
+            exam: 'UPSC' as ExamType,
+            subject: 'Economy' as Subject,
+            topic: 'Inflation, CPI/WPI & Monetary Policy',
+            hours: 3.0,
+            notes: 'Practiced RBI policy tools and budget deficit formulas.',
+          },
+          {
+            date: addDays(today, -1),
+            exam: 'UPSC' as ExamType,
+            subject: 'Geography' as Subject,
+            topic: 'Climatology & Monsoon Mechanism',
+            hours: 3.0,
+            notes: 'Reviewed jet streams, El Niño, and Indian Ocean Dipole.',
+          },
+          {
+            date: today,
+            exam: 'UPSC' as ExamType,
+            subject: 'Current Affairs' as Subject,
+            topic: 'Government Schemes & Welfare Missions',
+            hours: 1.5,
+            notes: 'Daily newspaper synthesis and PIB scheme highlights.',
+          },
+        ]
+      : [
+          {
+            date: addDays(today, -3),
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Physics' as Subject,
+            topic: 'Electrostatics & Capacitance',
+            hours: 2.5,
+            notes: 'Worked through electric flux and dipole torque problems.',
+          },
+          {
+            date: addDays(today, -2),
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Chemistry' as Subject,
+            topic: 'General Organic Chemistry',
+            hours: 3.0,
+            notes: 'Mapped carbocation rearrangement rules and aromaticity.',
+          },
+          {
+            date: addDays(today, -1),
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: (isNeetOnly ? 'Biology' : 'Mathematics') as Subject,
+            topic: isNeetOnly ? 'Genetics & Molecular Inheritance' : 'Definite & Indefinite Integration',
+            hours: 3.5,
+            notes: isNeetOnly ? 'Completed NCERT chapter summary & diagrams.' : 'Solved 25 integration exercises.',
+          },
+          {
+            date: today,
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Physics' as Subject,
+            topic: 'Current Electricity',
+            hours: 2.0,
+            notes: 'Kirchhoff loop problems and Wheatstone bridge practice.',
+          },
+        ];
 
     sampleLogs.forEach((log, i) => {
       const id = makeSafeId(`seed_log_${i}`);
@@ -529,57 +598,96 @@ export async function loadSamplePrepData(uid: string, track: ExamTrack): Promise
       });
     });
 
-    const sampleAttempts = [
-      {
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Physics' as Subject,
-        topic: 'Electrostatics & Capacitance',
-        difficulty: 'Moderate' as DifficultyLevel,
-        question: 'A parallel plate capacitor with air has capacitance C. When half the distance is filled with a dielectric of constant K = 4, the new capacitance becomes:',
-        options: ['8C / 5', '5C / 2', '2C', '4C / 3'],
-        selectedIndex: 1,
-        correctIndex: 0,
-        explanation: 'Treat it as two capacitors in series: C₁ = 2C (air) and C₂ = 2KC = 8C (dielectric). 1/Ceq = 1/2C + 1/8C = 5/8C → Ceq = 8C/5.',
-        timeSeconds: 74,
-      },
-      {
-        exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
-        subject: 'Chemistry' as Subject,
-        topic: 'General Organic Chemistry',
-        difficulty: 'Foundation' as DifficultyLevel,
-        question: 'Which of the following intermediates is stabilized by both resonance and hyperconjugation?',
-        options: ['CH₃⁺', 'CH₂=CH−CH₂⁺', 'CH₃−CH=CH−CH₂⁺', 'CF₃⁺'],
-        selectedIndex: 2,
-        correctIndex: 2,
-        explanation: 'In CH₃−CH=CH−CH₂⁺, the allylic carbocation is resonance-stabilized and the terminal CH₃ group adds hyperconjugation.',
-        timeSeconds: 48,
-      },
-      isNeetOnly
-        ? {
-            exam: 'NEET' as ExamType,
-            subject: 'Biology' as Subject,
-            topic: 'Genetics & Molecular Inheritance',
-            difficulty: 'Exam Level' as DifficultyLevel,
-            question: 'During DNA replication in prokaryotes, which enzyme removes RNA primers and fills the gaps with DNA nucleotides?',
-            options: ['DNA Polymerase I', 'DNA Polymerase III', 'DNA Helicase', 'RNA Primase'],
-            selectedIndex: 1,
-            correctIndex: 0,
-            explanation: 'DNA Polymerase I possesses 5′→3′ exonuclease activity to excise RNA primers and 5′→3′ polymerase activity to replace them with DNA.',
-            timeSeconds: 56,
-          }
-        : {
-            exam: 'JEE' as ExamType,
-            subject: 'Mathematics' as Subject,
-            topic: 'Definite & Indefinite Integration',
-            difficulty: 'Exam Level' as DifficultyLevel,
-            question: 'Evaluate the definite integral ∫₀^(π/2) [sin x / (sin x + cos x)] dx.',
-            options: ['π / 2', 'π / 4', 'π / 8', '1'],
+    const sampleAttempts = isUpscOnly
+      ? [
+          {
+            exam: 'UPSC' as ExamType,
+            subject: 'Polity' as Subject,
+            topic: 'Fundamental Rights & Duties',
+            difficulty: 'Moderate' as DifficultyLevel,
+            question: 'Which of the following Fundamental Rights is available ONLY to citizens of India and NOT to foreigners?',
+            options: ['Article 14 (Equality before law)', 'Article 19 (Six fundamental freedoms)', 'Article 21 (Protection of life & personal liberty)', 'Article 25 (Freedom of conscience)'],
             selectedIndex: 1,
             correctIndex: 1,
-            explanation: 'Applying King property x → π/2 − x swaps sin x and cos x. Adding both integrals yields 2I = ∫₀^(π/2) 1 dx = π/2, so I = π/4.',
-            timeSeconds: 62,
+            explanation: 'Articles 15, 16, 19, 29, and 30 are exclusively guaranteed to citizens of India; Articles 14, 20, 21, 21A, 22, 23, 24, 25–28 apply to both citizens and foreigners.',
+            timeSeconds: 52,
           },
-    ];
+          {
+            exam: 'UPSC' as ExamType,
+            subject: 'Economy' as Subject,
+            topic: 'Inflation, CPI/WPI & Monetary Policy',
+            difficulty: 'Exam Level' as DifficultyLevel,
+            question: 'If the Reserve Bank of India raises the Cash Reserve Ratio (CRR), what is the immediate likely effect on commercial banks?',
+            options: ['Lending capacity increases', 'Available lendable funds decrease', 'Government bond yields collapse to zero', 'Interest rates automatically fall'],
+            selectedIndex: 0,
+            correctIndex: 1,
+            explanation: 'Higher CRR requires commercial banks to park a larger share of NDTL with the RBI in cash, immediately reducing liquidity available for lending and tightening money supply.',
+            timeSeconds: 61,
+          },
+          {
+            exam: 'UPSC' as ExamType,
+            subject: 'Environment' as Subject,
+            topic: 'Environmental Laws (EPA, WPA, EIA)',
+            difficulty: 'Moderate' as DifficultyLevel,
+            question: 'The Environment (Protection) Act, 1986 was enacted under which constitutional provision?',
+            options: ['Article 252 (Consent of states)', 'Article 253 (Implementing international agreements)', 'Article 249 (Rajya Sabha resolution)', 'Article 352 (National Emergency)'],
+            selectedIndex: 1,
+            correctIndex: 1,
+            explanation: 'EPA 1986 was enacted under Article 253 to give effect to decisions taken at the 1972 UN Stockholm Conference on the Human Environment.',
+            timeSeconds: 45,
+          },
+        ]
+      : [
+          {
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Physics' as Subject,
+            topic: 'Electrostatics & Capacitance',
+            difficulty: 'Moderate' as DifficultyLevel,
+            question: 'A parallel plate capacitor with air has capacitance C. When half the distance is filled with a dielectric of constant K = 4, the new capacitance becomes:',
+            options: ['8C / 5', '5C / 2', '2C', '4C / 3'],
+            selectedIndex: 1,
+            correctIndex: 0,
+            explanation: 'Treat it as two capacitors in series: C₁ = 2C (air) and C₂ = 2KC = 8C (dielectric). 1/Ceq = 1/2C + 1/8C = 5/8C → Ceq = 8C/5.',
+            timeSeconds: 74,
+          },
+          {
+            exam: (isNeetOnly ? 'NEET' : 'JEE') as ExamType,
+            subject: 'Chemistry' as Subject,
+            topic: 'General Organic Chemistry',
+            difficulty: 'Foundation' as DifficultyLevel,
+            question: 'Which of the following intermediates is stabilized by both resonance and hyperconjugation?',
+            options: ['CH₃⁺', 'CH₂=CH−CH₂⁺', 'CH₃−CH=CH−CH₂⁺', 'CF₃⁺'],
+            selectedIndex: 2,
+            correctIndex: 2,
+            explanation: 'In CH₃−CH=CH−CH₂⁺, the allylic carbocation is resonance-stabilized and the terminal CH₃ group adds hyperconjugation.',
+            timeSeconds: 48,
+          },
+          isNeetOnly
+            ? {
+                exam: 'NEET' as ExamType,
+                subject: 'Biology' as Subject,
+                topic: 'Genetics & Molecular Inheritance',
+                difficulty: 'Exam Level' as DifficultyLevel,
+                question: 'During DNA replication in prokaryotes, which enzyme removes RNA primers and fills the gaps with DNA nucleotides?',
+                options: ['DNA Polymerase I', 'DNA Polymerase III', 'DNA Helicase', 'RNA Primase'],
+                selectedIndex: 1,
+                correctIndex: 0,
+                explanation: 'DNA Polymerase I possesses 5′→3′ exonuclease activity to excise RNA primers and 5′→3′ polymerase activity to replace them with DNA.',
+                timeSeconds: 56,
+              }
+            : {
+                exam: 'JEE' as ExamType,
+                subject: 'Mathematics' as Subject,
+                topic: 'Definite & Indefinite Integration',
+                difficulty: 'Exam Level' as DifficultyLevel,
+                question: 'Evaluate the definite integral ∫₀^(π/2) [sin x / (sin x + cos x)] dx.',
+                options: ['π / 2', 'π / 4', 'π / 8', '1'],
+                selectedIndex: 1,
+                correctIndex: 1,
+                explanation: 'Applying King property x → π/2 − x swaps sin x and cos x. Adding both integrals yields 2I = ∫₀^(π/2) 1 dx = π/2, so I = π/4.',
+                timeSeconds: 62,
+              },
+        ];
 
     sampleAttempts.forEach((a, i) => {
       const id = makeSafeId(`seed_quiz_${i}`);

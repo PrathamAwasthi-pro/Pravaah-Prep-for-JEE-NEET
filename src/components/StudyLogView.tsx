@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import {
   formatShortDate,
+  getDefaultExamForTrack,
   getSubjectsForTrack,
   SUBJECTS_BY_EXAM,
   TOPICS_BY_SUBJECT,
@@ -27,25 +28,47 @@ interface StudyLogViewProps {
 
 export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyLogViewProps) {
   const today = toLocalDateKey();
+  const defaultExam = getDefaultExamForTrack(profile.examTrack);
+  const defaultSubject = SUBJECTS_BY_EXAM[defaultExam][0];
   const [date, setDate] = useState(today);
-  const [exam, setExam] = useState<ExamType>(profile.examTrack === 'NEET' ? 'NEET' : 'JEE');
-  const [subject, setSubject] = useState<Subject>('Physics');
-  const [topic, setTopic] = useState<string>(TOPICS_BY_SUBJECT.Physics[0]);
+  const [exam, setExam] = useState<ExamType>(defaultExam);
+  const [subject, setSubject] = useState<Subject>(defaultSubject);
+  const [topic, setTopic] = useState<string>(TOPICS_BY_SUBJECT[defaultSubject][0]);
   const [hours, setHours] = useState('1.5');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subjectFilter, setSubjectFilter] = useState<'All' | Subject>('All');
 
-  // Focus stopwatch
+  // Focus stopwatch & Pomodoro timer
+  const [timerMode, setTimerMode] = useState<'stopwatch' | 'pomodoro'>('stopwatch');
+  const [pomPreset, setPomPreset] = useState<'25/5' | '50/10'>('25/5');
+  const [pomPhase, setPomPhase] = useState<'focus' | 'break'>('focus');
+  const [pomCycles, setPomCycles] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState(0);
   const intervalRef = useRef<number | null>(null);
 
+  const pomFocusSec = pomPreset === '25/5' ? 25 * 60 : 50 * 60;
+  const pomBreakSec = pomPreset === '25/5' ? 5 * 60 : 10 * 60;
+
   useEffect(() => {
     if (timerRunning) {
       intervalRef.current = window.setInterval(() => {
-        setTimerSeconds((prev) => prev + 1);
+        setTimerSeconds((prev) => {
+          if (timerMode === 'stopwatch') return prev + 1;
+          if (prev <= 1) {
+            if (pomPhase === 'focus') {
+              setPomCycles((c) => c + 1);
+              setPomPhase('break');
+              return pomBreakSec;
+            }
+            setPomPhase('focus');
+            setTimerRunning(false);
+            return pomFocusSec;
+          }
+          return prev - 1;
+        });
       }, 1000);
     } else if (intervalRef.current) {
       window.clearInterval(intervalRef.current);
@@ -54,7 +77,7 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
     return () => {
       if (intervalRef.current) window.clearInterval(intervalRef.current);
     };
-  }, [timerRunning]);
+  }, [timerRunning, timerMode, pomPhase, pomFocusSec, pomBreakSec]);
 
   const formattedTimer = useMemo(() => {
     const h = Math.floor(timerSeconds / 3600);
@@ -65,7 +88,11 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
 
   const applyTimerToForm = () => {
     setTimerRunning(false);
-    const hrs = Math.max(0.1, Number((timerSeconds / 3600).toFixed(2)));
+    const elapsedSec =
+      timerMode === 'stopwatch'
+        ? timerSeconds
+        : Math.max(60, pomCycles * pomFocusSec + (pomPhase === 'focus' ? pomFocusSec - timerSeconds : 0));
+    const hrs = Math.max(0.1, Number((elapsedSec / 3600).toFixed(2)));
     setHours(String(hrs));
     setDate(today);
   };
@@ -175,6 +202,7 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
               >
                 <option value="JEE">JEE</option>
                 <option value="NEET">NEET</option>
+                <option value="UPSC">UPSC</option>
               </select>
             </label>
 
@@ -236,11 +264,74 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
           </div>
         </form>
 
-        {/* Live Focus Stopwatch */}
-        <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col justify-between gap-6">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[#0F172A]">Focus stopwatch</h2>
-            <p className="text-xs text-[#64748B]">Track an active study block and send elapsed hours straight to the log form.</p>
+        {/* Live Focus Stopwatch & Pomodoro */}
+        <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#0F172A]">Focus timer</h2>
+              <div className="flex items-center gap-1 p-0.5 bg-[#F1F5F9] rounded-md text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerMode('stopwatch');
+                    setTimerSeconds(0);
+                  }}
+                  className={`px-2.5 py-1 rounded ${
+                    timerMode === 'stopwatch' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#475569]'
+                  }`}
+                >
+                  Stopwatch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerMode('pomodoro');
+                    setPomPhase('focus');
+                    setTimerSeconds(pomFocusSec);
+                  }}
+                  className={`px-2.5 py-1 rounded ${
+                    timerMode === 'pomodoro' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#475569]'
+                  }`}
+                >
+                  Pomodoro
+                </button>
+              </div>
+            </div>
+
+            {timerMode === 'pomodoro' ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                <div className="flex items-center gap-1.5">
+                  {(['25/5', '50/10'] as const).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setTimerRunning(false);
+                        setPomPreset(preset);
+                        setPomPhase('focus');
+                        setTimerSeconds(preset === '25/5' ? 25 * 60 : 50 * 60);
+                      }}
+                      className={`px-2 py-0.5 rounded border font-mono ${
+                        pomPreset === preset
+                          ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8] font-semibold'
+                          : 'border-[#E2E8F0] text-[#475569]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <span className="font-mono tabular-nums">
+                  {pomPhase === 'focus' ? 'Focus' : 'Break'} · {pomCycles} done
+                </span>
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748B]">
+                Track an active study block and send elapsed hours straight to the log form.
+              </p>
+            )}
           </div>
 
           <div className="py-6 text-center border-y border-[#F1F5F9]">
@@ -262,7 +353,12 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
               type="button"
               onClick={() => {
                 setTimerRunning(false);
-                setTimerSeconds(0);
+                if (timerMode === 'pomodoro') {
+                  setPomPhase('focus');
+                  setTimerSeconds(pomFocusSec);
+                } else {
+                  setTimerSeconds(0);
+                }
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#475569] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
@@ -271,7 +367,7 @@ export function StudyLogView({ profile, logs, onCreateLog, onDeleteLog }: StudyL
             </button>
             <button
               type="button"
-              disabled={timerSeconds < 60}
+              disabled={timerMode === 'stopwatch' ? timerSeconds < 60 : pomCycles === 0 && timerSeconds >= pomFocusSec}
               onClick={applyTimerToForm}
               className="px-3.5 py-2 text-xs font-semibold text-[#0F172A] border border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >

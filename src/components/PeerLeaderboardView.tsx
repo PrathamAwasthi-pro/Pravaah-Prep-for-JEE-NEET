@@ -62,7 +62,7 @@ const PRIVACY_OPTIONS: Array<{
   {
     mode: 'public',
     label: 'First name',
-    description: 'Share your first name with fellow JEE and NEET aspirants.',
+    description: 'Share your first name with fellow JEE, NEET, and UPSC aspirants.',
     icon: UserCheck,
   },
 ];
@@ -323,7 +323,7 @@ export function PeerLeaderboardView({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
-              {(['All', 'JEE', 'NEET', 'Both'] as const).map((t) => (
+              {(['All', 'JEE', 'NEET', 'UPSC', 'Both'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -332,7 +332,7 @@ export function PeerLeaderboardView({
                     trackFilter === t ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#475569] hover:text-[#0F172A]'
                   }`}
                 >
-                  {t}
+                  {t === 'Both' ? 'Multi' : t}
                 </button>
               ))}
             </div>

@@ -4,7 +4,7 @@ import type { FormulaSheet } from './types';
 export interface ChapterWeightage {
   subject: Subject;
   topic: string;
-  exam: 'JEE' | 'NEET' | 'Both';
+  exam: 'JEE' | 'NEET' | 'UPSC' | 'Both';
   weightage: 'High' | 'Medium' | 'Low';
   avgQuestionsPerPaper: string;
   pyqFocus: string;
@@ -60,6 +60,89 @@ export const CHAPTER_WEIGHTAGE_CATALOG: ChapterWeightage[] = [
   { subject: 'Biology', topic: 'Human Digestion & Breathing', exam: 'NEET', weightage: 'Medium', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Oxygen dissociation shift, respiratory volumes' },
   { subject: 'Biology', topic: 'Neural Control & Coordination', exam: 'NEET', weightage: 'Low', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'Resting vs action potential, synapse transmission' },
   { subject: 'Biology', topic: 'Chemical Coordination', exam: 'NEET', weightage: 'Low', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'Pituitary, thyroid, adrenal hormone antagonists' },
+
+  // UPSC CSE Prelims & Mains
+  { subject: 'Polity', topic: 'Constitutional Framework & Preamble', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Historical acts, Preamble keywords, Citizenship & schedules' },
+  { subject: 'Polity', topic: 'Fundamental Rights & Duties', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Articles 12–35, writs, Art 21 privacy/due process, exceptions' },
+  { subject: 'Polity', topic: 'DPSP & Basic Structure', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Gandhian vs Socialist DPSPs, Kesavananda & landmark amendments' },
+  { subject: 'Polity', topic: 'Parliament & State Legislatures', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '4–5 Qs', pyqFocus: 'Money vs Finance Bills, motions, Speaker powers, anti-defection' },
+  { subject: 'Polity', topic: 'President, PM & Council of Ministers', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'Ordinance power, veto types, collective responsibility' },
+  { subject: 'Polity', topic: 'Judiciary & Judicial Review', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Collegium, Art 142, PIL, Supreme Court original jurisdiction' },
+  { subject: 'Polity', topic: 'Federalism & Centre-State Relations', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Seventh Schedule lists, GST Council, Inter-State Council' },
+  { subject: 'Polity', topic: 'Panchayati Raj & Local Bodies', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: '73rd/74th Amendments, PESA Act, State Finance Commission' },
+  { subject: 'Polity', topic: 'Constitutional & Statutory Bodies', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'ECI, CAG, Finance Commission, UPSC, NHRC tenure & removal' },
+  { subject: 'Polity', topic: 'Amendments & Schedules', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: '42nd, 44th, 86th, 101st–106th Amendments, 10th Schedule' },
+
+  { subject: 'History', topic: 'Indus Valley, Vedic & Mauryan Period', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Harappan sites, Ashokan edicts, Arthashastra terms, Buddhism/Jainism' },
+  { subject: 'History', topic: 'Gupta, Sangam & Post-Mauryan Era', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Ports, guilds, literature, Sangam kingdoms, temple guilds' },
+  { subject: 'History', topic: 'Bhakti, Sufi & Medieval Dynasties', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Vijayanagara, Mughal administration terms, Bhakti saints chronology' },
+  { subject: 'History', topic: 'British Expansion & 1857 Revolt', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Land revenue systems, Charter Acts, Governor-Generals' },
+  { subject: 'History', topic: 'Socio-Religious Reform Movements', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Brahmo/Arya Samaj, Satyashodhak, journals & founders' },
+  { subject: 'History', topic: 'Indian National Movement (1885–1929)', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Swadeshi, Surat split, Home Rule, Non-Cooperation, Acts 1909/1919' },
+  { subject: 'History', topic: 'Gandhian Era & Freedom Struggle', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'CDM, Poona Pact, 1935 Act, Quit India, Cabinet Mission, INA' },
+  { subject: 'History', topic: 'Indian Art, Architecture & Culture', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Nagara/Dravida temples, caves, dances, GI crafts, philosophies' },
+  { subject: 'History', topic: 'Post-Independence Consolidation', exam: 'UPSC', weightage: 'Low', avgQuestionsPerPaper: '0–1 Q (Mains)', pyqFocus: 'Princely states integration, linguistic reorganisation, 1962–71' },
+
+  { subject: 'Geography', topic: 'Geomorphology & Earth Interior', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Plate tectonics, seismic waves, volcanoes, landforms' },
+  { subject: 'Geography', topic: 'Climatology & Monsoon Mechanism', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Jet streams, El Niño/IOD, pressure belts, cyclones, Köppen' },
+  { subject: 'Geography', topic: 'Oceanography & Currents', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Warm/cold currents, salinity, coral bleaching, tides' },
+  { subject: 'Geography', topic: 'Indian Physiography & Drainage', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'River tributaries, passes, Himalayan ranges, Peninsular rivers' },
+  { subject: 'Geography', topic: 'Soils, Vegetation & Agriculture', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Cropping seasons, soil types, millet/cotton/tea belts' },
+  { subject: 'Geography', topic: 'Mineral & Energy Resources', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Critical minerals, coal/iron belts, rare earths' },
+  { subject: 'Geography', topic: 'World Physical & Economic Geography', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'Deserts, grasslands, industrial corridors, resource locations' },
+  { subject: 'Geography', topic: 'Mapping, Straits & Biosphere Regions', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Choke points, bordering nations, conflict regions in news' },
+
+  { subject: 'Economy', topic: 'National Income & GDP Accounting', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'GDP vs GNP, GVA, real vs nominal, deflator, base year' },
+  { subject: 'Economy', topic: 'Inflation, CPI/WPI & Monetary Policy', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Repo, SDF, CRR/SLR, MPC target, demand-pull vs cost-push' },
+  { subject: 'Economy', topic: 'RBI, Banking & Financial Markets', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'NBFCs, G-Secs, T-Bills, money multiplier, Basel/NPA norms' },
+  { subject: 'Economy', topic: 'Fiscal Policy, Budget & FRBM', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Revenue vs Capital receipts, primary deficit, monetized deficit' },
+  { subject: 'Economy', topic: 'Taxation, GST & Subsidies', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Direct vs indirect tax, Laffer curve, tax buoyancy, GST Council' },
+  { subject: 'Economy', topic: 'Balance of Payments & Exchange Rate', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Current vs Capital account, NEER/REER, forex reserves, depreciation' },
+  { subject: 'Economy', topic: 'Agriculture, MSP & Food Security', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'CACP formula, PDS/NFSA, WTO Amber/Green Box subsidies' },
+  { subject: 'Economy', topic: 'Inclusive Growth, Poverty & Employment', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Multidimensional Poverty Index, Gini, PLFS unemployment terms' },
+  { subject: 'Economy', topic: 'International Bodies (WTO, IMF, WB)', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'SDRs, IMF quotas, WTO agreements, AIIB/NDB' },
+
+  { subject: 'Environment', topic: 'Ecology, Food Webs & Biomes', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'Nutrient cycles, ecological succession, keystone species' },
+  { subject: 'Environment', topic: 'Biodiversity, Hotspots & Conservation', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Endemic species, IUCN status, migratory birds, invasive species' },
+  { subject: 'Environment', topic: 'Protected Areas & Biosphere Reserves', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'National Parks, Tiger Reserves, Ramsar wetlands & rivers' },
+  { subject: 'Environment', topic: 'Climate Change, UNFCCC & COP Summits', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Paris Art 6, carbon markets, Loss & Damage fund, NDCs' },
+  { subject: 'Environment', topic: 'Environmental Laws (EPA, WPA, EIA)', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'WPA schedules, Forest Rights Act, NGT, CAMPA, Biodiversity Act' },
+  { subject: 'Environment', topic: 'Pollution, Air Quality & Waste Rules', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'AQI pollutants, e-waste/plastic rules, acid rain, ozone' },
+  { subject: 'Environment', topic: 'Renewable Energy & Sustainable Goals', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Green hydrogen, ISA, solar/wind targets, SDGs' },
+  { subject: 'Environment', topic: 'Disaster Management Frameworks', exam: 'UPSC', weightage: 'Low', avgQuestionsPerPaper: '1 Q (Mains)', pyqFocus: 'Sendai Framework, NDMA Act 2005, early warning systems' },
+
+  { subject: 'Science & Tech', topic: 'Space Missions, ISRO & Orbits', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'PSLV/LVM3, Lagrange points, NavIC, LEO/GEO, exoplanets' },
+  { subject: 'Science & Tech', topic: 'Biotechnology, CRISPR & Vaccines', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'mRNA, gene editing, stem cells, GM crops, CAR-T therapy' },
+  { subject: 'Science & Tech', topic: 'AI, Quantum Computing & Cyber Tech', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Qubits, LLMs, deepfakes, Web3/CBDC, blockchain' },
+  { subject: 'Science & Tech', topic: 'Defence Missiles & Nuclear Tech', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Cruise vs ballistic, hypersonic, 3-stage nuclear program' },
+  { subject: 'Science & Tech', topic: 'IT, Telecom (5G/6G) & Semiconductors', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'NFC/RFID, optical fiber, lithium-ion, display tech' },
+  { subject: 'Science & Tech', topic: 'Intellectual Property Rights & Patents', exam: 'UPSC', weightage: 'Low', avgQuestionsPerPaper: '1 Q', pyqFocus: 'Evergreening, compulsory licensing, GI tags, TRIPS' },
+  { subject: 'Science & Tech', topic: 'Health, Diseases & Public Pharma', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'AMR, vector-borne vs viral diseases, monoclonal antibodies' },
+
+  { subject: 'Ethics', topic: 'Ethics & Human Interface', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Determinants, values vs morals, dimensions of ethics' },
+  { subject: 'Ethics', topic: 'Attitude & Foundational Values', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Nolan Committee values, impartiality, empathy, objectivity' },
+  { subject: 'Ethics', topic: 'Emotional Intelligence in Governance', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Goleman model, conflict resolution, crisis leadership' },
+  { subject: 'Ethics', topic: 'Moral Thinkers & Philosophers', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Kant, Bentham, Aristotle, Gandhi, Ambedkar, Vivekananda' },
+  { subject: 'Ethics', topic: 'Public Service Values & Probity', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Accountability, code of conduct, work culture, corruption' },
+  { subject: 'Ethics', topic: 'Citizen Charters & Right to Information', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: 'Mains GS IV', pyqFocus: 'Sevottam, RTI transparency vs privacy, social audit' },
+  { subject: 'Ethics', topic: 'Case Studies: Dilemmas & Integrity', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '6 Cases (GS IV)', pyqFocus: 'Stakeholder matrix, lawful vs ethical options, balanced action' },
+
+  { subject: 'CSAT', topic: 'Reading Comprehension & Inference', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '25–28 Qs', pyqFocus: 'Assumption, corollary, inference, main idea passages' },
+  { subject: 'CSAT', topic: 'Number System & Divisibility', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '10–14 Qs', pyqFocus: 'Remainders, cyclicity, factors, digit puzzles' },
+  { subject: 'CSAT', topic: 'Percentages, Ratios & Profit-Loss', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '5–7 Qs', pyqFocus: 'Weighted average, mixtures, successive change' },
+  { subject: 'CSAT', topic: 'Time, Speed, Distance & Work', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '4–5 Qs', pyqFocus: 'Relative speed, races, efficiency ratios' },
+  { subject: 'CSAT', topic: 'Permutations, Combinations & Probability', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '6–8 Qs', pyqFocus: 'Arrangements with constraints, grid paths, selection' },
+  { subject: 'CSAT', topic: 'Logical Reasoning & Syllogisms', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '6–8 Qs', pyqFocus: 'Seating, calendar/clock, statement-conclusion' },
+  { subject: 'CSAT', topic: 'Blood Relations, Coding & Directions', exam: 'UPSC', weightage: 'Low', avgQuestionsPerPaper: '3–4 Qs', pyqFocus: 'Family tree symbols, turn directions, ciphers' },
+  { subject: 'CSAT', topic: 'Data Interpretation & Sufficiency', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '6–9 Qs', pyqFocus: 'Two-statement sufficiency, table comparisons' },
+
+  { subject: 'Current Affairs', topic: 'Government Schemes & Welfare Missions', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '3–5 Qs', pyqFocus: 'Nodal ministry, eligibility criteria, target year' },
+  { subject: 'Current Affairs', topic: 'India & Bilateral Foreign Policy', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Neighbourhood First, QUAD, BRICS, SCO, I2U2' },
+  { subject: 'Current Affairs', topic: 'Indices, Reports & Global Rankings', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Publishing agency & core indicators (not just rank)' },
+  { subject: 'Current Affairs', topic: 'Bills, Acts & Supreme Court Judgments', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Constitutional bench rulings, statutory amendments' },
+  { subject: 'Current Affairs', topic: 'Economic Survey & Union Budget Highlights', exam: 'UPSC', weightage: 'High', avgQuestionsPerPaper: '2–3 Qs', pyqFocus: 'Macro trends, capex focus, fiscal deficit glide path' },
+  { subject: 'Current Affairs', topic: 'Summits, Treaties & Geopolitics', exam: 'UPSC', weightage: 'Medium', avgQuestionsPerPaper: '2 Qs', pyqFocus: 'G20, COP outcomes, maritime corridors, treaties' },
+  { subject: 'Current Affairs', topic: 'Sports, Awards & Places in News', exam: 'UPSC', weightage: 'Low', avgQuestionsPerPaper: '1–2 Qs', pyqFocus: 'Conflict geography, UNESCO tags, Padma/Bharat Ratna' },
 ];
 
 export const CURATED_FORMULA_SHEETS: FormulaSheet[] = [
@@ -178,6 +261,74 @@ export const CURATED_FORMULA_SHEETS: FormulaSheet[] = [
       { label: 'Vital Capacity (VC)', formula: 'VC = ERV + TV + IRV', note: '≈ 3500–4500 mL; excludes Residual Volume.' },
       { label: 'Functional Residual Capacity', formula: 'FRC = ERV + RV', note: 'Air left in lungs after normal expiration.' },
       { label: 'ECG waveform key', formula: 'P: atrial depol · QRS: ventricular depol · T: repol', note: 'Count QRS peaks to estimate heart rate.' },
+    ],
+  },
+  {
+    id: 'upsc_polity_articles',
+    subject: 'Polity',
+    topic: 'Fundamental Rights & Duties',
+    exam: 'UPSC',
+    summary: 'High-yield Constitutional Articles, Writs, and Amendment anchors for Prelims.',
+    entries: [
+      { label: 'Fundamental Rights (Part III)', formula: 'Art 14–18 Equality · 19–22 Freedom · 23–24 Exploitation', note: 'Art 15, 16, 19, 29, 30 apply ONLY to Indian citizens.' },
+      { label: 'Five Constitutional Writs (Art 32)', formula: 'Habeas Corpus · Mandamus · Prohibition · Certiorari · Quo Warranto', note: 'SC writ jurisdiction (Art 32) covers only FRs; HC (Art 226) is wider.' },
+      { label: 'Money Bill vs Ordinary Bill', formula: 'Art 110 · Certified by Speaker · RS holds max 14 days', note: 'No joint sitting (Art 108) for Money Bills or Amendments.' },
+      { label: 'Emergency Articles', formula: 'Art 352 National · Art 356 President’s Rule · Art 360 Financial', note: 'Art 20 & 21 can never be suspended even during Art 352.' },
+      { label: 'Key Amendments', formula: '42nd (1976) · 44th (1978) · 73rd/74th (1992) · 101st (GST)', note: '52nd added 10th Schedule; 86th added Art 21A.' },
+    ],
+  },
+  {
+    id: 'upsc_economy_macro',
+    subject: 'Economy',
+    topic: 'Inflation, CPI/WPI & Monetary Policy',
+    exam: 'UPSC',
+    summary: 'RBI monetary instruments, fiscal deficit identities, and BoP structure.',
+    entries: [
+      { label: 'GDP & Deflator', formula: 'GDP Deflator = (Nominal GDP / Real GDP) × 100', note: 'Covers all domestic goods/services, unlike fixed-basket CPI.' },
+      { label: 'Money Multiplier', formula: 'm = 1 / Reserve Ratio (M3 / M0)', note: 'Higher CRR/SLR or cash holding by public lowers multiplier.' },
+      { label: 'Primary Deficit', formula: 'Primary Deficit = Fiscal Deficit − Interest Payments', note: 'Shows current-year borrowing excluding legacy debt servicing.' },
+      { label: 'BoP Identity', formula: 'Current A/c + Capital A/c + Errors + Reserves Change = 0', note: 'FDI & FPI sit in Capital Account; remittances in Current.' },
+      { label: 'Inflation Targeting', formula: 'CPI Combined target: 4% ± 2% (MPC — 6 members)', note: 'RBI Governor has a casting vote in case of a tie.' },
+    ],
+  },
+  {
+    id: 'upsc_history_timeline',
+    subject: 'History',
+    topic: 'Gandhian Era & Freedom Struggle',
+    exam: 'UPSC',
+    summary: 'Modern Indian History chronological anchors (1885–1947) frequently tested for sequencing.',
+    entries: [
+      { label: 'Early National Phase', formula: '1885 INC · 1905 Swadeshi · 1907 Surat Split · 1909 Morley-Minto', note: '1909 introduced separate electorates for Muslims.' },
+      { label: 'Gandhian Entry', formula: '1917 Champaran · 1918 Ahmedabad/Kheda · 1919 Rowlatt/Mont-Ford', note: 'Mont-Ford (1919) introduced dyarchy in provinces.' },
+      { label: 'Mass Movements', formula: '1920 NCM · 1928 Nehru Report · 1929 Lahore (Purna Swaraj)', note: 'Chauri Chaura (1922) led to NCM withdrawal.' },
+      { label: '1930s Milestones', formula: '1930 Dandi/CDM · 1932 Poona Pact · 1935 GoI Act', note: '1935 Act proposed All-India Federation & provincial autonomy.' },
+      { label: 'Endgame (1940–47)', formula: '1940 August Offer · 1942 Cripps & QIM · 1946 Cabinet Mission', note: 'Constituent Assembly formed under Cabinet Mission Plan.' },
+    ],
+  },
+  {
+    id: 'upsc_environment_laws',
+    subject: 'Environment',
+    topic: 'Environmental Laws (EPA, WPA, EIA)',
+    exam: 'UPSC',
+    summary: 'Core Indian statutes, global climate treaties, and key conservation frameworks.',
+    entries: [
+      { label: 'Major Indian Acts', formula: '1972 WPA · 1974 Water · 1980 Forest · 1981 Air · 1986 EPA', note: '2022 WPA Amendment rationalized schedules from 6 to 4.' },
+      { label: 'Rio Summits & Conventions', formula: 'UNFCCC (Climate) · CBD (Biodiversity) · UNCCD (Desertification)', note: 'All three Rio Conventions originated at 1992 Earth Summit.' },
+      { label: 'Ozone vs Climate', formula: 'Montreal (1987): ODS · Kigali (2016): HFCs · Paris (2015): 1.5–2°C', note: 'Kigali is legally binding; Paris NDCs are bottom-up.' },
+      { label: 'In-situ vs Ex-situ', formula: 'In-situ: NP, WLS, Biosphere · Ex-situ: Seed bank, Zoo, Botanical', note: 'Protected habitats protect the full ecosystem.' },
+    ],
+  },
+  {
+    id: 'upsc_csat_quant',
+    subject: 'CSAT',
+    topic: 'Number System & Divisibility',
+    exam: 'UPSC',
+    summary: 'Fast CSAT Paper II shortcuts for remainders, cyclicity, and counting.',
+    entries: [
+      { label: 'Number of Factors', formula: 'N = pᵃ · qᵇ · rᶜ ⇒ Factors = (a+1)(b+1)(c+1)', note: 'Perfect squares always have an odd number of factors.' },
+      { label: 'Unit Digit Cyclicity', formula: '2, 3, 7, 8 → cycle 4 · 4, 9 → cycle 2 · 0, 1, 5, 6 → cycle 1', note: 'Reduce exponent mod 4 (if remainder 0, use power 4).' },
+      { label: 'Divisibility of 9 & 11', formula: '9: digit sum div by 9 · 11: |odd − even pos sum| div by 11', note: 'Essential for CSAT digit-swap puzzles.' },
+      { label: 'Combinatorics Rule', formula: 'ⁿCᵣ = n! / [r!(n−r)!] · Grid paths = ⁽ᵐ⁺ⁿ⁾Cₘ', note: 'Order matters → Permutation; selection only → Combination.' },
     ],
   },
 ];

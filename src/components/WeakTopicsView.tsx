@@ -145,6 +145,7 @@ export function WeakTopicsView({
             <option value="All">All exams</option>
             <option value="JEE">JEE</option>
             <option value="NEET">NEET</option>
+            <option value="UPSC">UPSC</option>
           </select>
           <select
             value={subjectFilter}
