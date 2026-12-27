@@ -26,6 +26,8 @@ export function NcertRecallView({ examTrack, onSaveAsFlashcard }: NcertRecallVie
   const subjectChoices: Subject[] =
     exam === 'UPSC'
       ? ['Polity', 'History', 'Geography', 'Economy', 'Environment', 'Science & Tech']
+      : exam === 'JEE'
+      ? ['Physics', 'Chemistry', 'Mathematics']
       : ['Biology', 'Chemistry', 'Physics'];
 
   const [items, setItems] = useState<NcertRecallItem[]>([]);
@@ -88,7 +90,7 @@ export function NcertRecallView({ examTrack, onSaveAsFlashcard }: NcertRecallVie
         <div>
           <h2 className="font-display text-base font-semibold text-[#0F172A]">NCERT Active-Recall Drill</h2>
           <p className="text-xs text-[#64748B] mt-0.5">
-            Rapid True/False and Fill-in-the-Blank checks targeting exact NCERT wording, exceptions, enzymes, and reagents.
+            Tough, trap-rich True/False and Fill-in-the-Blank drills targeting subtle exceptions, conditional clauses, reversals, and rank-decider NCERT lines.
           </p>
         </div>
 
@@ -101,6 +103,8 @@ export function NcertRecallView({ examTrack, onSaveAsFlashcard }: NcertRecallVie
               const nextChoices: Subject[] =
                 next === 'UPSC'
                   ? ['Polity', 'History', 'Geography', 'Economy', 'Environment', 'Science & Tech']
+                  : next === 'JEE'
+                  ? ['Physics', 'Chemistry', 'Mathematics']
                   : ['Biology', 'Chemistry', 'Physics'];
               if (!nextChoices.includes(subject)) {
                 setSubject(nextChoices[0]);

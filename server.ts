@@ -928,13 +928,20 @@ app.post('/api/ncert/generate', async (req, res) => {
   }
 
   const { exam, subject, topic } = parsed.data;
+  const rigorGuidance =
+    exam === 'UPSC'
+      ? 'Target UPSC CSE Prelims qualifier traps: exact Constitutional Articles, Schedules, statutory vs constitutional status, "only/all/never" conditional clauses, committee attributions, and subtle economic/ecological exceptions.'
+      : exam === 'JEE'
+      ? 'Target JEE Advanced edge-case conditions: validity limits of laws/theorems, sign conventions, catalyst/reagent selectivity, abnormal trends/exceptions in periodic/inorganic/organic NCERT, and boundary cases.'
+      : 'Target NEET rank-decider NCERT line-by-line traps: easily swapped terms, organism/hormone/enzyme exceptions, exact stage names, stoichiometric/numerical qualifiers, and statement inversions.';
+
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
       model: FAST_MODEL,
       system_instruction:
         'You create TOUGH, trap-rich NCERT line-by-line active-recall drills for serious JEE Advanced, NEET rank-decider, and UPSC CSE (Classes 6–12 Social Science, Polity, History, Geography, Economy, Environment & Science) aspirants. Target ONLY subtle textbook exceptions, easily confused pairs, exact conditional clauses, Articles/committees, enzyme/reagent specificity, and statement reversals students routinely miss. Never write obvious trivia. Use plain Unicode symbols instead of LaTeX.',
-      input: `Generate exactly 6 challenging active-recall items for ${exam} ${subject} — chapter: ${topic}. Mix 3 tricky "true-false" statements testing subtle reversals/exceptions (answer MUST be exactly "True" or "False") and 3 hard "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation and a 1-sentence exam trap warning for each item.`,
+      input: `Generate exactly 6 challenging active-recall items for ${exam} ${subject} — chapter: ${topic}.\nRigor focus: ${rigorGuidance}\nMix 3 tricky "true-false" statements testing subtle reversals/exceptions (answer MUST be exactly "True" or "False") and 3 hard "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation verifying the exact NCERT rule and a 1-sentence exam trap warning explaining why strong students slip.`,
       store: false,
       generation_config: { thinking_level: 'minimal' },
       response_format: {
