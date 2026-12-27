@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Sparkles, XCircle } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getDefaultExamForTrack, getSubjectsForTrack, SUBJECT_COLORS, type ExamTrack, type ExamType, type Subject } from '../lib/curriculum';
@@ -58,6 +58,14 @@ export function PyqVaultView({ examTrack, onPracticeTopic }: PyqVaultViewProps) 
   const [chosenAnswers, setChosenAnswers] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cacheRef = useRef<Map<string, PyqSample[]>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const subjects = getSubjectsForTrack(exam);
 
@@ -77,25 +85,98 @@ export function PyqVaultView({ examTrack, onPracticeTopic }: PyqVaultViewProps) 
     }));
   }, [rows]);
 
-  const handleLoadPyqs = async (row: ChapterTrend) => {
+  const handleLoadPyqs = async (row: ChapterTrend, forceRefresh = false) => {
+    const cacheKey = `${row.exam}|${row.subject}|${row.topic}`;
     setSelectedChapter(row);
-    setPyqs([]);
     setChosenAnswers({});
     setError(null);
+
+    if (!forceRefresh) {
+      const cached = cacheRef.current.get(cacheKey);
+      if (cached && cached.length > 0) {
+        abortRef.current?.abort();
+        setPyqs(cached);
+        setLoading(false);
+        return;
+      }
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setPyqs([]);
     setLoading(true);
+    const collected: PyqSample[] = [];
+
     try {
       const res = await fetch('/api/pyq/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam: row.exam, subject: row.subject, topic: row.topic }),
+        body: JSON.stringify({ exam: row.exam, subject: row.subject, topic: row.topic, stream: true }),
+        signal: controller.signal,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load PYQ-pattern questions.');
-      setPyqs((data.items || []) as PyqSample[]);
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load PYQ-pattern questions.');
+        const list = (data.items || []) as PyqSample[];
+        setPyqs(list);
+        if (list.length > 0) cacheRef.current.set(cacheKey, list);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let streamError: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() ?? '';
+
+        for (const chunk of parts) {
+          const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+          if (!line) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          try {
+            const event = JSON.parse(jsonStr) as {
+              type: 'item' | 'done' | 'error';
+              item?: PyqSample;
+              error?: string;
+            };
+            if (event.type === 'item' && event.item) {
+              collected.push(event.item);
+              setPyqs([...collected]);
+            } else if (event.type === 'error') {
+              streamError = event.error || 'Failed to load PYQ-pattern questions.';
+            }
+          } catch {
+            // Ignore partial frame
+          }
+        }
+      }
+
+      if (controller.signal.aborted) return;
+
+      if (collected.length > 0) {
+        cacheRef.current.set(cacheKey, collected);
+      } else {
+        throw new Error(streamError || 'Failed to load PYQ-pattern questions.');
+      }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError(err instanceof Error ? err.message : 'Unable to reach PYQ generator.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   };
 
@@ -225,7 +306,7 @@ export function PyqVaultView({ examTrack, onPracticeTopic }: PyqVaultViewProps) 
             </div>
             <button
               type="button"
-              onClick={() => void handleLoadPyqs(selectedChapter)}
+              onClick={() => void handleLoadPyqs(selectedChapter, true)}
               disabled={loading}
               className="px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-[#F1F5F9] hover:bg-[#E2E8F0] disabled:opacity-60 rounded-lg"
             >
@@ -233,10 +314,16 @@ export function PyqVaultView({ examTrack, onPracticeTopic }: PyqVaultViewProps) 
             </button>
           </div>
 
-          {loading && (
+          {loading && pyqs.length === 0 && (
             <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#64748B]">
               <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
-              Building recurring-pattern questions...
+              Loading recurring-pattern questions...
+            </div>
+          )}
+          {loading && pyqs.length > 0 && (
+            <div className="flex items-center gap-2 text-xs text-[#64748B]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1D4ED8]" />
+              Loading remaining question...
             </div>
           )}
 

@@ -87,10 +87,40 @@ export function DoubtSolverView({
     setError(null);
     const reader = new FileReader();
     reader.onload = () => {
-      const result = String(reader.result || '');
-      setImagePreview(result);
-      setImageBase64(result);
-      setImageMimeType(file.type as 'image/png' | 'image/jpeg' | 'image/webp');
+      const original = String(reader.result || '');
+      // Resize large textbook photos to max 1280px JPEG to dramatically speed up upload & vision decoding
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('no canvas');
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.82);
+          setImagePreview(compressed);
+          setImageBase64(compressed);
+          setImageMimeType('image/jpeg');
+        } catch {
+          setImagePreview(original);
+          setImageBase64(original);
+          setImageMimeType(file.type as 'image/png' | 'image/jpeg' | 'image/webp');
+        }
+      };
+      img.onerror = () => {
+        setImagePreview(original);
+        setImageBase64(original);
+        setImageMimeType(file.type as 'image/png' | 'image/jpeg' | 'image/webp');
+      };
+      img.src = original;
     };
     reader.readAsDataURL(file);
   };
@@ -132,21 +162,26 @@ export function DoubtSolverView({
       }
       const result = data as DoubtBreakdown;
       setBreakdown(result);
+      setLoading(false);
 
-      // Save concise text record to user's saved chat history
-      await onSaveDoubtSummary({
-        role: 'user',
-        exam,
-        subject,
-        topic,
-        text: `[Doubt · ${levelToUse}] ${result.parsedQuestion.slice(0, 600)}`,
-      });
-      await onSaveDoubtSummary({
-        role: 'assistant',
-        exam,
-        subject,
-        topic,
-        text: `Concept: ${result.concept}\nAnswer: ${result.finalAnswer}\nTakeaway: ${result.keyTakeaway}`,
+      // Save concise text record asynchronously so the breakdown displays immediately
+      void Promise.all([
+        onSaveDoubtSummary({
+          role: 'user',
+          exam,
+          subject,
+          topic,
+          text: `[Doubt · ${levelToUse}] ${result.parsedQuestion.slice(0, 600)}`,
+        }),
+        onSaveDoubtSummary({
+          role: 'assistant',
+          exam,
+          subject,
+          topic,
+          text: `Concept: ${result.concept}\nAnswer: ${result.finalAnswer}\nTakeaway: ${result.keyTakeaway}`,
+        }),
+      ]).catch(() => {
+        // Non-blocking background history save
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach doubt-clearing service.');

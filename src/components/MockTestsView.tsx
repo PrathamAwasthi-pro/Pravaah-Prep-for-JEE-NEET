@@ -72,6 +72,9 @@ export function MockTestsView({
 
   const [phase, setPhase] = useState<TestPhase>('setup');
   const [loading, setLoading] = useState(false);
+  const [streamingQuestions, setStreamingQuestions] = useState(false);
+  const [expectedCount, setExpectedCount] = useState(0);
+  const [streamNotice, setStreamNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savingResult, setSavingResult] = useState(false);
 
@@ -87,6 +90,13 @@ export function MockTestsView({
   const startedAtRef = useRef<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const autoSubmittedRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const subjectOptions = useMemo(() => getSubjectsForTrack(exam), [exam]);
 
@@ -107,37 +117,143 @@ export function MockTestsView({
   };
 
   const handleStartTest = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
+    setStreamingQuestions(false);
+    setStreamNotice(null);
+    setExpectedCount(count);
     setError(null);
     autoSubmittedRef.current = false;
+
+    const seenStems = new Set<string>();
+    const dedupeBatch = (batch: GeneratedQuestion[]) =>
+      batch.filter((q) => {
+        const key = q.question.trim().toLowerCase().slice(0, 80);
+        if (!key || seenStems.has(key)) return false;
+        seenStems.add(key);
+        return true;
+      });
+
+    let started = false;
+    let loadedCount = 0;
+    const applyBatch = (rawBatch: GeneratedQuestion[]) => {
+      const unique = dedupeBatch(rawBatch);
+      if (unique.length === 0) return;
+      loadedCount += unique.length;
+
+      if (!started) {
+        started = true;
+        setQuestions(unique);
+        setAnswers(new Array(unique.length).fill(null));
+        setMarked(new Array(unique.length).fill(false));
+        const initVisited = new Array(unique.length).fill(false);
+        initVisited[0] = true;
+        setVisited(initVisited);
+        setQuestionTimes(new Array(unique.length).fill(0));
+        setTabSwitches(0);
+        setCurrentIdx(0);
+        setSecondsLeft(minutesLimit * 60);
+        startedAtRef.current = Date.now();
+        setPhase('running');
+        setLoading(false);
+        setStreamingQuestions(unique.length < count);
+      } else {
+        setQuestions((prev) => [...prev, ...unique]);
+        setAnswers((prev) => [...prev, ...new Array(unique.length).fill(null)]);
+        setMarked((prev) => [...prev, ...new Array(unique.length).fill(false)]);
+        setVisited((prev) => [...prev, ...new Array(unique.length).fill(false)]);
+        setQuestionTimes((prev) => [...prev, ...new Array(unique.length).fill(0)]);
+      }
+    };
+
     try {
       const res = await fetch('/api/mock/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam, subjectScope, count, difficulty }),
+        body: JSON.stringify({ exam, subjectScope, count, difficulty, stream: true }),
+        signal: controller.signal,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not generate mock test.');
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not generate mock test.');
+        }
+        const list = Array.isArray(data.questions) ? (data.questions as GeneratedQuestion[]) : [];
+        if (list.length === 0) {
+          throw new Error('The test generator returned no questions. Please try again.');
+        }
+        applyBatch(list);
+        setExpectedCount(loadedCount);
+        setStreamingQuestions(false);
+        return;
       }
-      const list = Array.isArray(data.questions) ? (data.questions as GeneratedQuestion[]) : [];
-      if (list.length === 0) {
-        throw new Error('The test generator returned no questions. Please try again.');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let streamError: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() ?? '';
+
+        for (const chunk of parts) {
+          const line = chunk
+            .split('\n')
+            .find((l) => l.startsWith('data:'));
+          if (!line) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event = JSON.parse(jsonStr) as {
+              type: 'batch' | 'done' | 'error';
+              questions?: GeneratedQuestion[];
+              total?: number;
+              warning?: string;
+              error?: string;
+            };
+            if (event.type === 'batch' && Array.isArray(event.questions)) {
+              applyBatch(event.questions);
+            } else if (event.type === 'done') {
+              if (event.warning) setStreamNotice(event.warning);
+              setExpectedCount(loadedCount > 0 ? loadedCount : count);
+              setStreamingQuestions(false);
+            } else if (event.type === 'error') {
+              streamError = event.error || 'Could not generate mock test.';
+              setStreamingQuestions(false);
+            }
+          } catch {
+            // Ignore malformed keep-alive or partial frame
+          }
+        }
       }
-      setQuestions(list);
-      setAnswers(new Array(list.length).fill(null));
-      setMarked(new Array(list.length).fill(false));
-      const initVisited = new Array(list.length).fill(false);
-      if (initVisited.length > 0) initVisited[0] = true;
-      setVisited(initVisited);
-      setQuestionTimes(new Array(list.length).fill(0));
-      setTabSwitches(0);
-      setCurrentIdx(0);
-      setSecondsLeft(minutesLimit * 60);
-      startedAtRef.current = Date.now();
-      setPhase('running');
+
+      if (controller.signal.aborted) return;
+
+      if (!started) {
+        throw new Error(streamError || 'The test generator returned no questions. Please try again.');
+      }
+      setExpectedCount(loadedCount);
+      setStreamingQuestions(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start mock test.');
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (!started) {
+        setError(err instanceof Error ? err.message : 'Unable to start mock test.');
+      } else {
+        setStreamNotice('Stopped loading remaining questions early; you can continue with loaded items.');
+        setExpectedCount(loadedCount);
+      }
+      setStreamingQuestions(false);
     } finally {
       setLoading(false);
     }
@@ -145,6 +261,8 @@ export function MockTestsView({
 
   const handleSubmit = async () => {
     if (phase !== 'running' || questions.length === 0) return;
+    abortRef.current?.abort();
+    setStreamingQuestions(false);
     const durationSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
     setElapsedSeconds(durationSeconds);
     setPhase('review');
@@ -329,7 +447,7 @@ export function MockTestsView({
               {exam} {shiftMode ? 'Shift Simulator' : 'Mock'} · {subjectScope === 'All' ? 'Mixed Subjects' : subjectScope} · +4 / −1
             </p>
             <h2 className="font-display text-base font-semibold text-[#0F172A]">
-              Question {currentIdx + 1} of {questions.length}
+              Question {currentIdx + 1} of {streamingQuestions ? Math.max(expectedCount, questions.length) : questions.length}
             </h2>
           </div>
 
@@ -344,13 +462,21 @@ export function MockTestsView({
             </div>
             <button
               type="button"
+              disabled={streamingQuestions}
               onClick={handleSubmit}
-              className="whitespace-nowrap shrink-0 rounded-md bg-[#1D4ED8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E40AF] transition-colors"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-[#1D4ED8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E40AF] disabled:opacity-60 transition-colors"
             >
-              Submit test
+              {streamingQuestions && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {streamingQuestions ? `Loading ${questions.length}/${Math.max(expectedCount, questions.length)}...` : 'Submit test'}
             </button>
           </div>
         </div>
+
+        {streamNotice && (
+          <div className="px-4 py-2 text-xs font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-lg">
+            {streamNotice}
+          </div>
+        )}
 
         {sectionSubjects.length > 1 && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -485,8 +611,14 @@ export function MockTestsView({
           <aside className="border border-[#E2E8F0] bg-white rounded-lg p-5 space-y-4 h-fit">
             <div>
               <h3 className="font-display text-sm font-semibold text-[#0F172A]">Question palette</h3>
-              <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+              <p className="text-xs text-[#64748B] mt-0.5 tabular-nums flex items-center gap-1.5">
                 {answeredCount}/{questions.length} answered · {markedCount} marked
+                {streamingQuestions && (
+                  <span className="inline-flex items-center gap-1 text-[#1D4ED8]">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    loading
+                  </span>
+                )}
               </p>
             </div>
 
@@ -516,6 +648,17 @@ export function MockTestsView({
                   </button>
                 );
               })}
+              {streamingQuestions &&
+                expectedCount > questions.length &&
+                Array.from({ length: expectedCount - questions.length }, (_, offset) => (
+                  <div
+                    key={`pending-${questions.length + offset}`}
+                    aria-hidden="true"
+                    className="h-9 rounded-md border border-dashed border-[#CBD5E1] bg-[#F8FAFC] text-[#94A3B8] font-mono text-xs flex items-center justify-center animate-pulse"
+                  >
+                    {questions.length + offset + 1}
+                  </div>
+                ))}
             </div>
 
             <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]">
@@ -827,7 +970,7 @@ export function MockTestsView({
             className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#1D4ED8] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1E40AF] disabled:opacity-60 transition-colors"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            {loading ? 'Generating exam paper...' : 'Start timed mock test'}
+            {loading ? 'Preparing first questions...' : 'Start timed mock test'}
           </button>
         </div>
 

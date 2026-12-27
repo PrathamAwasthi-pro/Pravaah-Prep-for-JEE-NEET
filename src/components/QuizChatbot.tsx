@@ -83,12 +83,23 @@ export function QuizChatbot({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [savingAttempt, setSavingAttempt] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const prefetchedRef = useRef<{ key: string; question: GeneratedQuestion } | null>(null);
+  const prefetchAbortRef = useRef<AbortController | null>(null);
 
   // Chat state
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
+  const [streamingReply, setStreamingReply] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      prefetchAbortRef.current?.abort();
+      chatAbortRef.current?.abort();
+    };
+  }, []);
 
   const { listening, voiceError, toggleListening } = useVoiceInput((transcript) => {
     setChatInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
@@ -106,7 +117,7 @@ export function QuizChatbot({
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, chatLoading]);
+  }, [messages.length, chatLoading, streamingReply]);
 
   useEffect(() => {
     if (currentQuestion && !isSubmitted) {
@@ -137,14 +148,49 @@ export function QuizChatbot({
     setTopic(TOPICS_BY_SUBJECT[nextSubj][0]);
   };
 
+  const makeQuizKey = () => `${exam}|${subject}|${topic}|${difficulty}|${questionFormat}`;
+
+  const prefetchNextQuestion = (avoidOverride: string[]) => {
+    const key = makeQuizKey();
+    prefetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    prefetchAbortRef.current = controller;
+
+    fetch('/api/quiz/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exam, subject, topic, difficulty, questionFormat, avoidQuestions: avoidOverride }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as GeneratedQuestion;
+        if (!controller.signal.aborted && data?.question) {
+          prefetchedRef.current = { key, question: data };
+        }
+      })
+      .catch(() => {
+        // Silent prefetch failure; user click will fetch normally
+      });
+  };
+
   const generateQuestion = async () => {
-    setQuizLoading(true);
     setQuizError(null);
     setSelectedOption(null);
     setNumericInput('');
     setIsSubmitted(false);
     setElapsedSeconds(0);
 
+    const key = makeQuizKey();
+    if (prefetchedRef.current && prefetchedRef.current.key === key) {
+      const nextQ = prefetchedRef.current.question;
+      prefetchedRef.current = null;
+      setCurrentQuestion(nextQ);
+      setQuizLoading(false);
+      return;
+    }
+
+    setQuizLoading(true);
     const avoidQuestions = attempts
       .filter((a) => a.topic === topic)
       .slice(0, 5)
@@ -188,6 +234,17 @@ export function QuizChatbot({
     setIsSubmitted(true);
     setSavingAttempt(true);
     setQuizError(null);
+
+    // Prefetch next question silently while student reads the explanation
+    const nextAvoid = [
+      currentQuestion.question.slice(0, 140),
+      ...attempts
+        .filter((a) => a.topic === topic)
+        .slice(0, 4)
+        .map((a) => a.question.slice(0, 140)),
+    ];
+    prefetchNextQuestion(nextAvoid);
+
     try {
       await onRecordAttempt({
         exam: currentQuestion.exam,
@@ -211,32 +268,105 @@ export function QuizChatbot({
   const sendChatMessage = async (textOverride?: string) => {
     const text = (textOverride ?? chatInput).trim();
     if (!text || chatLoading) return;
+    chatAbortRef.current?.abort();
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+
     setChatInput('');
     setChatError(null);
+    setStreamingReply('');
     setChatLoading(true);
 
-    const history = messages.slice(-10).map((m) => ({ role: m.role, text: m.text }));
+    const history = messages.slice(-8).map((m) => ({ role: m.role, text: m.text }));
+
+    // Save user message in parallel so Firestore round-trip never delays the tutor reply
+    void onSaveChatMessage({ role: 'user', exam, subject, topic, text }).catch(() => {
+      // Errors surfaced via app state listener if write fails
+    });
 
     try {
-      await onSaveChatMessage({ role: 'user', exam, subject, topic, text });
       const res = await fetch('/api/quiz/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam, subject, topic, message: text, history }),
+        body: JSON.stringify({ exam, subject, topic, message: text, history, stream: true }),
+        signal: controller.signal,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Tutor request failed.');
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Tutor request failed.');
+        }
+        await onSaveChatMessage({
+          role: 'assistant',
+          exam,
+          subject,
+          topic,
+          text: data.reply,
+        });
+        return;
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalReply = '';
+      let streamError: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() ?? '';
+
+        for (const chunk of parts) {
+          const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+          if (!line) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          try {
+            const event = JSON.parse(jsonStr) as {
+              type: 'delta' | 'done' | 'error';
+              text?: string;
+              reply?: string;
+              error?: string;
+            };
+            if (event.type === 'delta' && event.text) {
+              finalReply += event.text;
+              setStreamingReply(finalReply);
+            } else if (event.type === 'done' && event.reply) {
+              finalReply = event.reply;
+              setStreamingReply(finalReply);
+            } else if (event.type === 'error') {
+              streamError = event.error || 'Tutor request failed.';
+            }
+          } catch {
+            // Ignore partial frame
+          }
+        }
+      }
+
+      if (controller.signal.aborted) return;
+
+      if (!finalReply.trim()) {
+        throw new Error(streamError || 'Received empty reply from tutor.');
+      }
+
       await onSaveChatMessage({
         role: 'assistant',
         exam,
         subject,
         topic,
-        text: data.reply,
+        text: finalReply.trim().slice(0, 4000),
       });
+      setStreamingReply('');
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setChatError(err instanceof Error ? err.message : 'Could not reach tutor chatbot.');
+      setStreamingReply('');
     } finally {
       setChatLoading(false);
     }
@@ -664,12 +794,19 @@ export function QuizChatbot({
               ))
             )}
 
-            {chatLoading && (
+            {streamingReply ? (
+              <div className="flex flex-col items-start">
+                <p className="text-[11px] text-[#64748B] mb-1">Tutor · {subject}</p>
+                <div className="max-w-[82%] rounded-xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A]">
+                  {streamingReply}
+                </div>
+              </div>
+            ) : chatLoading ? (
               <div className="flex items-center gap-2 text-xs text-[#64748B]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
-                Thinking through the explanation...
+                Drafting explanation...
               </div>
-            )}
+            ) : null}
 
             {chatError && (
               <div className="p-3 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg flex items-center gap-2">

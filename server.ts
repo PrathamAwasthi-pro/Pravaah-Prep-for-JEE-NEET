@@ -25,6 +25,9 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+// Use gemini-3.5-flash-lite for fast, high-quota interactive generation (avoids gemini-helium's 20 req/day free-tier 429 stalls)
+const FAST_MODEL = 'gemini-3.5-flash-lite';
+
 function mapGeminiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('GEMINI_API_KEY is not configured')) {
@@ -161,12 +164,12 @@ app.post('/api/quiz/generate', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You are an experienced JEE, NEET, and UPSC Civil Services (Prelims/CSAT/Mains) question author and examiner. Create accurate, unambiguous, syllabus-aligned questions. For UPSC, maintain crisp analytical elimination-resistant wording reflecting recent UPSC trends (Polity, Economy, History, Geography, Environment, S&T, Ethics, CSAT, Current Affairs). Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, ≥, μ, λ, Ω) instead of raw LaTeX dollar signs or backslashes so every formula reads cleanly as plain text. Double-check all facts and calculations so the correctIndex (and numericAnswer when numerical) is exact.',
-      input: `${formatPrompt}\nSubject: ${subject}\nTopic: ${topic}\nDifficulty: ${difficulty}${avoidText}\nWrite a clear step-by-step explanation (under 180 words) ending with the key formula, Article, or NCERT concept takeaway.`,
+      input: `${formatPrompt}\nSubject: ${subject}\nTopic: ${topic}\nDifficulty: ${difficulty}${avoidText}\nWrite a crisp step-by-step explanation (under 100 words) ending with the key formula, Article, or NCERT takeaway.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -234,32 +237,100 @@ app.post('/api/quiz/generate', async (req, res) => {
   }
 });
 
+const QuizChatRequestSchema = QuizChatSchema.extend({
+  stream: z.boolean().optional(),
+});
+
 app.post('/api/quiz/chat', async (req, res) => {
-  const parsed = QuizChatSchema.safeParse(req.body);
+  const parsed = QuizChatRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid chat message payload.' });
     return;
   }
 
-  const { exam, subject, topic, message, history = [] } = parsed.data;
+  const { exam, subject, topic, message, history = [], stream } = parsed.data;
+  const transcript = history
+    .slice(-8)
+    .map((turn) => `${turn.role === 'user' ? 'Student' : 'Tutor'}: ${turn.text}`)
+    .join('\n\n');
+
+  const inputPrompt = transcript
+    ? `Previous conversation:\n${transcript}\n\nStudent: ${message}\n\nReply helpfully as the Tutor.`
+    : `Student: ${message}`;
+  const systemInstruction = `You are an encouraging, rigorous ${exam} tutor specializing in ${subject} (current topic focus: ${topic || 'General'}). Help students solve doubts step by step, ask Socratic follow-up questions when appropriate, highlight common exam traps (and for UPSC, link static concepts with current affairs, Constitutional Articles, or Mains answer dimensions), and quiz them cleanly when asked. Use clean readable plain text with Unicode math symbols (x², √, θ, Δ, π, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs. Keep answers crisp, well-structured with short paragraphs or numbered steps, and under 220 words unless a full derivation is requested.`;
+
+  let ai: GoogleGenAI;
+  try {
+    ai = getGeminiClient();
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+    return;
+  }
+
+  if (stream) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        closed = true;
+      }
+    });
+
+    const writeEvent = (payload: Record<string, unknown>) => {
+      if (closed || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      const interactionStream = await ai.interactions.create({
+        model: FAST_MODEL,
+        system_instruction: systemInstruction,
+        input: inputPrompt,
+        store: false,
+        stream: true,
+        generation_config: { thinking_level: 'minimal' },
+      });
+
+      let fullReply = '';
+      for await (const event of interactionStream) {
+        if (closed) break;
+        if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
+          fullReply += event.delta.text;
+          writeEvent({ type: 'delta', text: event.delta.text });
+        }
+      }
+
+      if (!closed && !res.writableEnded) {
+        if (!fullReply.trim()) {
+          writeEvent({ type: 'error', error: 'Received empty reply from Gemini API.' });
+        } else {
+          writeEvent({ type: 'done', reply: fullReply.trim().slice(0, 4000) });
+        }
+        res.end();
+      }
+    } catch (err) {
+      if (!closed && !res.writableEnded) {
+        const mapped = mapGeminiError(err);
+        writeEvent({ type: 'error', error: mapped.message });
+        res.end();
+      }
+    }
+    return;
+  }
 
   try {
-    const ai = getGeminiClient();
-    const transcript = history
-      .slice(-10)
-      .map((turn) => `${turn.role === 'user' ? 'Student' : 'Tutor'}: ${turn.text}`)
-      .join('\n\n');
-
-    const inputPrompt = transcript
-      ? `Previous conversation:\n${transcript}\n\nStudent: ${message}\n\nReply helpfully as the Tutor.`
-      : `Student: ${message}`;
-
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction: `You are an encouraging, rigorous ${exam} tutor specializing in ${subject} (current topic focus: ${topic || 'General'}). Help students solve doubts step by step, ask Socratic follow-up questions when appropriate, highlight common exam traps (and for UPSC, link static concepts with current affairs, Constitutional Articles, or Mains answer dimensions), and quiz them cleanly when asked. Use clean readable plain text with Unicode math symbols (x², √, θ, Δ, π, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs. Keep answers crisp, well-structured with short paragraphs or numbered steps, and under 280 words unless a full derivation is requested.`,
+      model: FAST_MODEL,
+      system_instruction: systemInstruction,
       input: inputPrompt,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
     });
 
     const reply = interaction.output_text?.trim();
@@ -303,12 +374,12 @@ app.post('/api/planner/generate', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You are an expert JEE, NEET, and UPSC CSE academic mentor creating realistic, actionable 7-day study plans. Balance concept revision, active recall, newspaper/current affairs (for UPSC), CSAT/problem drills, and PYQs. Prioritize flagged weak topics early in the week with High priority. Return strictly valid JSON.',
       input: `Create a personalized 7-day study plan starting ${startDate}.\nExam track: ${allowedExams}\nDaily target hours: ${dailyTargetHours} hours/day\n${weakSummary}\nStudent note: ${focusNote || 'Balance core chapters and daily practice.'}\nGenerate between 10 and 14 concrete study blocks spread across dayOffset 0 to 6. Each block durationMinutes must be between 30 and 180.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -438,12 +509,12 @@ Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, �
         : promptText;
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You are an accurate JEE, NEET & UPSC doubt-clearing faculty member. Carefully verify every numerical calculation, sign convention, Constitutional Article, historical year, economic definition, and NCERT fact before answering. Return strictly valid JSON matching the requested schema.',
       input: inputPayload,
       store: false,
-      generation_config: { thinking_level: 'medium' },
+      generation_config: { thinking_level: imageBase64 ? 'low' : 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -508,7 +579,135 @@ const MockGenerateSchema = z.object({
   subjectScope: z.enum(['All', ...ALL_SUBJECTS]),
   count: z.number().int().min(3).max(15),
   difficulty: z.enum(['Foundation', 'Moderate', 'Exam Level']),
+  stream: z.boolean().optional(),
 });
+
+interface MockBatchPlan {
+  count: number;
+  subjects: string[];
+  focusHint: string;
+}
+
+function buildMockBatchPlans(
+  exam: (typeof ALL_EXAMS)[number],
+  subjectScope: string,
+  totalCount: number
+): MockBatchPlan[] {
+  const sizes: number[] = [];
+  if (totalCount <= 5) {
+    sizes.push(totalCount);
+  } else if (totalCount <= 10) {
+    sizes.push(5, totalCount - 5);
+  } else {
+    sizes.push(5, 5, totalCount - 10);
+  }
+
+  const allPool =
+    exam === 'JEE'
+      ? ['Physics', 'Chemistry', 'Mathematics']
+      : exam === 'NEET'
+      ? ['Physics', 'Chemistry', 'Biology']
+      : ['Polity', 'History', 'Geography', 'Economy', 'Environment', 'Science & Tech', 'Current Affairs'];
+
+  const topicAngles = [
+    'fundamental concepts and core laws',
+    'application-based numericals or analytical elimination',
+    'high-yield exceptions, graphs, or statement pairs',
+    'inter-chapter links and recent exam trends',
+  ];
+
+  let subjectCursor = 0;
+  return sizes.map((size, idx) => {
+    const subjects: string[] = [];
+    if (subjectScope === 'All') {
+      for (let i = 0; i < size; i++) {
+        subjects.push(allPool[subjectCursor % allPool.length]);
+        subjectCursor += 1;
+      }
+    } else {
+      subjects.push(subjectScope);
+    }
+    return {
+      count: size,
+      subjects,
+      focusHint: `Set ${idx + 1}/${sizes.length}: emphasize ${topicAngles[idx % topicAngles.length]}.`,
+    };
+  });
+}
+
+async function generateMockBatch(params: {
+  ai: GoogleGenAI;
+  exam: (typeof ALL_EXAMS)[number];
+  subjectScope: string;
+  difficulty: 'Foundation' | 'Moderate' | 'Exam Level';
+  plan: MockBatchPlan;
+}) {
+  const { ai, exam, subjectScope, difficulty, plan } = params;
+  const subjectInstruction =
+    subjectScope === 'All'
+      ? plan.subjects.join(', ')
+      : `${plan.subjects[0]} (all ${plan.count} questions from this subject)`;
+
+  const interaction = await ai.interactions.create({
+    model: FAST_MODEL,
+    system_instruction:
+      'You are an official JEE, NEET, and UPSC CSE mock test setter. Generate original, accurate single-choice MCQs. For UPSC, include statement-based Prelims GS/CSAT questions. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX. Keep explanations crisp (1–2 sentences) for speed.',
+    input: `Generate exactly ${plan.count} original ${exam} MCQs.\nSubjects in order: ${subjectInstruction}\nDifficulty: ${difficulty}\n${plan.focusHint}\nEach item needs 4 distinct options (no A/B/C/D prefix), zero-based correctIndex (0–3), a short chapter topic, and a brief 1–2 sentence explanation.`,
+    store: false,
+    generation_config: { thinking_level: 'minimal' },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            subject: { type: 'string', enum: [...ALL_SUBJECTS] },
+            topic: { type: 'string' },
+            question: { type: 'string' },
+            options: { type: 'array', items: { type: 'string' } },
+            correctIndex: { type: 'integer' },
+            explanation: { type: 'string' },
+          },
+          required: ['subject', 'topic', 'question', 'options', 'correctIndex', 'explanation'],
+        },
+      },
+    },
+  });
+
+  const rawText = interaction.output_text?.trim();
+  if (!rawText) {
+    throw new Error('Received empty mock test batch from Gemini API.');
+  }
+
+  const items = JSON.parse(rawText);
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('Generated mock test batch was empty.');
+  }
+
+  return items.slice(0, plan.count).map((q, idx) => {
+    const fallbackSubj =
+      subjectScope === 'All'
+        ? plan.subjects[idx % plan.subjects.length] || (exam === 'UPSC' ? 'Polity' : 'Physics')
+        : subjectScope;
+    const subj = (ALL_SUBJECTS as readonly string[]).includes(q.subject) ? q.subject : fallbackSubj;
+    const opts = Array.isArray(q.options)
+      ? q.options.slice(0, 4).map((o: unknown) => String(o).slice(0, 300))
+      : [];
+    while (opts.length < 4) opts.push('None of these');
+    return {
+      exam,
+      subject: subj,
+      topic: String(q.topic || 'Mixed Revision').slice(0, 100),
+      difficulty,
+      question: String(q.question || '').slice(0, 1000),
+      options: opts,
+      correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+      explanation: String(q.explanation || '').slice(0, 1500),
+    };
+  });
+}
 
 app.post('/api/mock/generate', async (req, res) => {
   const parsed = MockGenerateSchema.safeParse(req.body);
@@ -517,80 +716,113 @@ app.post('/api/mock/generate', async (req, res) => {
     return;
   }
 
-  const { exam, subjectScope, count, difficulty } = parsed.data;
-  const subjectsList =
-    subjectScope === 'All'
-      ? exam === 'JEE'
-        ? 'Physics, Chemistry, Mathematics (balanced evenly)'
-        : exam === 'NEET'
-        ? 'Physics, Chemistry, Biology (balanced evenly)'
-        : 'Polity, History, Geography, Economy, Environment, Science & Tech, Current Affairs (balanced across UPSC GS Paper I)'
-      : subjectScope;
-
+  const { exam, subjectScope, count, difficulty, stream } = parsed.data;
+  let ai: GoogleGenAI;
   try {
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'You are an official JEE, NEET, and UPSC CSE mock test setter. Generate original, accurate, single-choice MCQs with verified answers. For UPSC, include statement-based and conceptual elimination questions aligned with Prelims GS/CSAT. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs.',
-      input: `Generate exactly ${count} original ${exam} MCQ questions.\nSubjects: ${subjectsList}\nDifficulty: ${difficulty}\nEach question must have 4 distinct options (without A/B/C/D prefixes), zero-based correctIndex (0–3), a specific chapter topic label, and a concise step-by-step explanation.`,
-      store: false,
-      generation_config: { thinking_level: 'low' },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              subject: { type: 'string', enum: [...ALL_SUBJECTS] },
-              topic: { type: 'string' },
-              question: { type: 'string' },
-              options: { type: 'array', items: { type: 'string' } },
-              correctIndex: { type: 'integer' },
-              explanation: { type: 'string' },
-            },
-            required: ['subject', 'topic', 'question', 'options', 'correctIndex', 'explanation'],
-          },
-        },
-      },
+    ai = getGeminiClient();
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+    return;
+  }
+
+  const plans = buildMockBatchPlans(exam, subjectScope, count);
+  const maxConcurrency = 3;
+
+  if (stream) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        closed = true;
+      }
     });
 
-    const rawText = interaction.output_text?.trim();
-    if (!rawText) {
-      res.status(502).json({ error: 'Received empty mock test from Gemini API.' });
-      return;
-    }
+    const writeEvent = (payload: Record<string, unknown>) => {
+      if (closed || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
 
-    const items = JSON.parse(rawText);
-    if (!Array.isArray(items) || items.length === 0) {
+    let nextIndex = 0;
+    let totalSent = 0;
+    let failedBatches = 0;
+    let lastError = 'Failed to generate mock test.';
+
+    const runWorker = async () => {
+      while (!closed) {
+        const myIdx = nextIndex++;
+        if (myIdx >= plans.length) break;
+        try {
+          const batchQuestions = await generateMockBatch({
+            ai,
+            exam,
+            subjectScope,
+            difficulty,
+            plan: plans[myIdx],
+          });
+          if (closed) break;
+          totalSent += batchQuestions.length;
+          writeEvent({ type: 'batch', batchIndex: myIdx, questions: batchQuestions });
+        } catch (err) {
+          failedBatches += 1;
+          lastError = mapGeminiError(err).message;
+        }
+      }
+    };
+
+    const workers = Array.from(
+      { length: Math.min(maxConcurrency, plans.length) },
+      () => runWorker()
+    );
+    await Promise.all(workers);
+
+    if (!closed && !res.writableEnded) {
+      if (totalSent === 0) {
+        writeEvent({ type: 'error', error: lastError });
+      } else {
+        writeEvent({
+          type: 'done',
+          total: totalSent,
+          warning:
+            failedBatches > 0
+              ? `Loaded ${totalSent} of ${count} questions (one batch timed out).`
+              : undefined,
+        });
+      }
+      res.end();
+    }
+    return;
+  }
+
+  try {
+    const results: Array<Awaited<ReturnType<typeof generateMockBatch>>> = [];
+    let nextIndex = 0;
+    const runWorker = async () => {
+      while (true) {
+        const myIdx = nextIndex++;
+        if (myIdx >= plans.length) break;
+        results[myIdx] = await generateMockBatch({
+          ai,
+          exam,
+          subjectScope,
+          difficulty,
+          plan: plans[myIdx],
+        });
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(maxConcurrency, plans.length) }, () => runWorker())
+    );
+    const questions = results.flat().slice(0, count);
+    if (questions.length === 0) {
       res.status(502).json({ error: 'Generated mock test was empty.' });
       return;
     }
-
-    const questions = items.slice(0, count).map((q) => {
-      const subj = (ALL_SUBJECTS as readonly string[]).includes(q.subject)
-        ? q.subject
-        : subjectScope === 'All'
-        ? exam === 'UPSC'
-          ? 'Polity'
-          : 'Physics'
-        : subjectScope;
-      const opts = Array.isArray(q.options) ? q.options.slice(0, 4).map((o: unknown) => String(o).slice(0, 300)) : [];
-      while (opts.length < 4) opts.push('None of these');
-      return {
-        exam,
-        subject: subj,
-        topic: String(q.topic || 'Mixed Revision').slice(0, 100),
-        difficulty,
-        question: String(q.question || '').slice(0, 1000),
-        options: opts,
-        correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
-        explanation: String(q.explanation || '').slice(0, 1500),
-      };
-    });
-
     res.json({ questions });
   } catch (err) {
     const mapped = mapGeminiError(err);
@@ -615,12 +847,12 @@ app.post('/api/formulas/generate', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You create concise, ultra-high-yield JEE, NEET, and UPSC CSE formula, framework, Constitutional Article, and rapid-revision sheets. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs.',
       input: `Create a compact rapid-revision ${exam === 'UPSC' ? 'fact/article/framework cheat sheet' : 'formula/concept sheet'} for ${exam} ${subject} — chapter: ${topic}. Provide a 1-sentence summary and 5 to 7 must-know formulas, Constitutional Articles, timelines, rules, or NCERT mnemonics.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -699,12 +931,12 @@ app.post('/api/ncert/generate', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You create crisp NCERT line-by-line active-recall drills for NEET, JEE, and UPSC CSE (Classes 6–12 Social Science, Polity, History, Geography, Economy, Environment & Science) aspirants. Focus on subtle textbook wording, exceptions, Articles, committees, enzyme/reagent names, exact numbers, and common traps. Use plain Unicode symbols instead of LaTeX.',
       input: `Generate exactly 6 active-recall items for ${exam} ${subject} — chapter: ${topic}. Mix 3 "true-false" statements (answer MUST be exactly "True" or "False") and 3 "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation and a 1-sentence NCERT trap warning for each item.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -791,7 +1023,7 @@ app.post('/api/notes/scan', async (req, res) => {
         : promptText;
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You convert handwritten notes, newspaper clippings, textbook photos, and study summaries into accurate spaced-repetition flashcards for JEE, NEET, and UPSC CSE aspirants. Never invent unrelated facts.',
       input: inputPayload,
@@ -862,12 +1094,12 @@ app.post('/api/audio/script', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You write crisp, natural spoken-word audio revision scripts (~250–320 words total, ~2 minutes read aloud) for JEE, NEET, and UPSC CSE students. Write formulas and abbreviations in speakable plain English (e.g., "v squared equals u squared plus 2 a s" or "Article 21") instead of symbols or LaTeX so text-to-speech reads cleanly.',
       input: `Create a 2-minute spoken revision podcast script for ${exam} ${subject} — chapter: ${topic}. Style: ${styleDesc}. Break into 4 short segments: Hook & Core Idea, Key Laws / Articles / Equations, Common Exam Traps, and Rapid Recall Check.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -919,7 +1151,57 @@ const PyqGenerateSchema = z.object({
   exam: ExamEnum,
   subject: SubjectEnum,
   topic: z.string().min(1).max(100),
+  stream: z.boolean().optional(),
 });
+
+async function generateSinglePyq(params: {
+  ai: GoogleGenAI;
+  exam: (typeof ALL_EXAMS)[number];
+  subject: (typeof ALL_SUBJECTS)[number];
+  topic: string;
+  angle: string;
+}) {
+  const { ai, exam, subject, topic, angle } = params;
+  const interaction = await ai.interactions.create({
+    model: FAST_MODEL,
+    system_instruction:
+      'You author authentic PYQ-style (Previous Year Question pattern) practice problems reflecting recurring JEE Main, NEET UG, and UPSC CSE Prelims exam trends (2021–2025). Label them as pattern-based (e.g., "2024 Prelims Pattern"). Use plain Unicode math. Keep explanations concise (2–3 sentences).',
+    input: `Generate 1 high-yield PYQ-pattern MCQ for ${exam} ${subject} — chapter: ${topic}. Angle: ${angle}. Include yearTag, concept tested, 4 distinct options (no A/B/C/D prefix), correctIndex (0–3), concise explanation, and a 1-sentence frequencyNote.`,
+    store: false,
+    generation_config: { thinking_level: 'minimal' },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          yearTag: { type: 'string' },
+          concept: { type: 'string' },
+          question: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          correctIndex: { type: 'integer' },
+          explanation: { type: 'string' },
+          frequencyNote: { type: 'string' },
+        },
+        required: ['yearTag', 'concept', 'question', 'options', 'correctIndex', 'explanation', 'frequencyNote'],
+      },
+    },
+  });
+  const rawText = interaction.output_text?.trim();
+  if (!rawText) {
+    throw new Error('Received empty PYQ response from Gemini API.');
+  }
+  const q = JSON.parse(rawText) as Record<string, unknown>;
+  return {
+    yearTag: String(q.yearTag || '2024 Pattern').slice(0, 40),
+    concept: String(q.concept || topic).slice(0, 120),
+    question: String(q.question || '').slice(0, 900),
+    options: Array.isArray(q.options) ? q.options.slice(0, 4).map((o) => String(o).slice(0, 260)) : [],
+    correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+    explanation: String(q.explanation || '').slice(0, 900),
+    frequencyNote: String(q.frequencyNote || '').slice(0, 240),
+  };
+}
 
 app.post('/api/pyq/generate', async (req, res) => {
   const parsed = PyqGenerateSchema.safeParse(req.body);
@@ -927,54 +1209,71 @@ app.post('/api/pyq/generate', async (req, res) => {
     res.status(400).json({ error: 'Invalid PYQ vault request.' });
     return;
   }
-  const { exam, subject, topic } = parsed.data;
+  const { exam, subject, topic, stream } = parsed.data;
+  let ai: GoogleGenAI;
   try {
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'You author authentic PYQ-style (Previous Year Question pattern) practice problems reflecting recurring JEE Main, NEET UG, and UPSC CSE Prelims exam trends from 2021–2025. Always label them as pattern-based (e.g., "2024 Prelims Pattern" or "2024 Shift Pattern") rather than claiming verbatim copied exam questions. Use plain Unicode math notation.',
-      input: `Generate 2 high-yield PYQ-pattern MCQs for ${exam} ${subject} — chapter: ${topic}. For each item include yearTag (e.g., "2024 Pattern"), concept tested, 4 distinct options (no A/B/C/D prefix), correctIndex (0–3), concise explanation, and a 1-sentence frequencyNote explaining why this pattern recurs.`,
-      store: false,
-      generation_config: { thinking_level: 'low' },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              yearTag: { type: 'string' },
-              concept: { type: 'string' },
-              question: { type: 'string' },
-              options: { type: 'array', items: { type: 'string' } },
-              correctIndex: { type: 'integer' },
-              explanation: { type: 'string' },
-              frequencyNote: { type: 'string' },
-            },
-            required: ['yearTag', 'concept', 'question', 'options', 'correctIndex', 'explanation', 'frequencyNote'],
-          },
-        },
-      },
+    ai = getGeminiClient();
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+    return;
+  }
+
+  const angles = [
+    '2024–2025 pattern: core conceptual or statement-elimination drill',
+    '2022–2023 pattern: quantitative, exception, or tricky comparative application',
+  ];
+
+  if (stream) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        closed = true;
+      }
     });
-    const rawText = interaction.output_text?.trim();
-    if (!rawText) {
-      res.status(502).json({ error: 'Received empty PYQ response from Gemini API.' });
-      return;
+
+    const writeEvent = (payload: Record<string, unknown>) => {
+      if (closed || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    let sent = 0;
+    let lastError = 'Failed to load PYQ-pattern questions.';
+    await Promise.all(
+      angles.map(async (angle) => {
+        try {
+          const item = await generateSinglePyq({ ai, exam, subject, topic, angle });
+          if (closed) return;
+          sent += 1;
+          writeEvent({ type: 'item', item });
+        } catch (err) {
+          lastError = mapGeminiError(err).message;
+        }
+      })
+    );
+
+    if (!closed && !res.writableEnded) {
+      if (sent === 0) {
+        writeEvent({ type: 'error', error: lastError });
+      } else {
+        writeEvent({ type: 'done', total: sent });
+      }
+      res.end();
     }
-    const items = JSON.parse(rawText);
-    res.json({
-      items: (Array.isArray(items) ? items : []).slice(0, 3).map((q: Record<string, unknown>) => ({
-        yearTag: String(q.yearTag || '2024 Pattern').slice(0, 40),
-        concept: String(q.concept || topic).slice(0, 120),
-        question: String(q.question || '').slice(0, 900),
-        options: Array.isArray(q.options) ? q.options.slice(0, 4).map((o) => String(o).slice(0, 260)) : [],
-        correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
-        explanation: String(q.explanation || '').slice(0, 900),
-        frequencyNote: String(q.frequencyNote || '').slice(0, 240),
-      })),
-    });
+    return;
+  }
+
+  try {
+    const items = await Promise.all(
+      angles.map((angle) => generateSinglePyq({ ai, exam, subject, topic, angle }))
+    );
+    res.json({ items });
   } catch (err) {
     const mapped = mapGeminiError(err);
     res.status(mapped.status).json({ error: mapped.message });
@@ -1009,7 +1308,7 @@ app.post('/api/warmup/generate', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: FAST_MODEL,
       system_instruction:
         'You create quick 5-minute daily warm-up sets for JEE, NEET, and UPSC CSE students. Use clean plain Unicode math notation.',
       input:
@@ -1017,7 +1316,7 @@ app.post('/api/warmup/generate', async (req, res) => {
           ? `Generate exactly 3 quick UPSC Prelims warm-up questions: 2 crisp GS conceptual/statement MCQs (format "mcq") and 1 quick CSAT quant MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 options, correctIndex (0–3), and a short explanation.`
           : `Generate exactly 3 quick warm-up questions for ${exam}: 2 conceptual MCQs (format "mcq") and 1 short numerical calculation MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 options, correctIndex (0–3), and a short explanation.`,
       store: false,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
