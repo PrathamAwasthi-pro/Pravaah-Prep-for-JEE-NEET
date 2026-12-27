@@ -941,9 +941,9 @@ app.post('/api/ncert/generate', async (req, res) => {
       model: FAST_MODEL,
       system_instruction:
         'You create TOUGH, trap-rich NCERT line-by-line active-recall drills for serious JEE Advanced, NEET rank-decider, and UPSC CSE (Classes 6–12 Social Science, Polity, History, Geography, Economy, Environment & Science) aspirants. Target ONLY subtle textbook exceptions, easily confused pairs, exact conditional clauses, Articles/committees, enzyme/reagent specificity, and statement reversals students routinely miss. Never write obvious trivia. Use plain Unicode symbols instead of LaTeX.',
-      input: `Generate exactly 6 challenging active-recall items for ${exam} ${subject} — chapter: ${topic}.\nRigor focus: ${rigorGuidance}\nMix 3 tricky "true-false" statements testing subtle reversals/exceptions (answer MUST be exactly "True" or "False") and 3 hard "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation verifying the exact NCERT rule and a 1-sentence exam trap warning explaining why strong students slip.`,
+      input: `Generate exactly 6 challenging active-recall items for ${exam} ${subject} — chapter: ${topic}.\nRigor focus: ${rigorGuidance}\nMix 3 tricky "true-false" statements testing subtle reversals/exceptions (answer MUST be exactly "True" or "False") and 3 hard "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation verifying the exact NCERT rule and a 1-sentence exam trap warning explaining why strong students slip.\nCRITICAL: Verify every sign, limit, exponent, Article, and logical polarity so that every "answer" strictly matches its "explanation" with zero contradiction.`,
       store: false,
-      generation_config: { thinking_level: 'minimal' },
+      generation_config: { thinking_level: 'low' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
