@@ -42,7 +42,7 @@ export function DoubtSolverView({
   const [exam, setExam] = useState<ExamType>('JEE');
   const [subject, setSubject] = useState<Subject>('Physics');
   const [topic, setTopic] = useState<string>(TOPICS_BY_SUBJECT.Physics[0]);
-  const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>('Intermediate');
+  const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>('Advanced');
   const [questionText, setQuestionText] = useState('');
 
   // Optional multimodal textbook photo
@@ -392,19 +392,19 @@ export function DoubtSolverView({
                 exam: 'JEE' as ExamType,
                 subject: 'Physics' as Subject,
                 topic: 'Work, Energy & Rotational Motion',
-                text: 'A solid sphere of mass M and radius R rolls without slipping down an inclined plane of angle θ. Find its linear acceleration and the minimum coefficient of static friction required.',
+                text: 'A uniform solid cylinder of mass M and radius R rests on a horizontal plank of mass 2M placed on a frictionless floor. A horizontal impulse J is applied to the plank along its length. Assuming the cylinder rolls without slipping relative to the plank from the very beginning (coefficient of static friction μ is sufficient), find the velocity of the plank, the translational velocity of the cylinder relative to the ground, and the minimum value of μ if a constant force F replaces the impulse.',
               },
               {
                 exam: 'NEET' as ExamType,
                 subject: 'Biology' as Subject,
                 topic: 'Genetics & Molecular Inheritance',
-                text: 'Explain why DNA replication is semi-discontinuous and distinguish the roles of DNA helicase, primase, DNA polymerase III, and DNA ligase at the replication fork.',
+                text: 'In a double-stranded bacterial DNA molecule undergoing bidirectional replication, a temperature-sensitive mutation inactivates DNA ligase immediately after Okazaki fragments begin forming, while DNA polymerase III retains 5′→3′ polymerization and 3′→5′ exonuclease activity. Analyze: (i) which strand accumulates nicks, (ii) why leading-strand synthesis is still stalled at termination when RNA primers are not replaced, (iii) how Meselson-Stahl density bands would differ after two generations if replication were dispersive instead of semi-conservative.',
               },
               {
                 exam: 'UPSC' as ExamType,
                 subject: 'Polity' as Subject,
-                topic: 'Fundamental Rights & Duties',
-                text: 'How does the writ jurisdiction of the Supreme Court under Article 32 differ from that of High Courts under Article 226? Give one Prelims elimination rule and a brief Mains takeaway.',
+                topic: 'Judiciary & Judicial Review',
+                text: 'Consider the following statements regarding writ jurisdiction and constitutional review in India: 1. Unlike the Supreme Court under Article 32, a High Court under Article 226 may refuse to issue a writ even when a Fundamental Right is breached on grounds of alternate efficacious remedy. 2. Certiorari can be issued against purely administrative authorities affecting individual rights, whereas Quo Warranto is barred against a statutory public office created by a state legislature. 3. Under Article 13, a post-Constitutional law inconsistent with a Fundamental Right is void ab initio against citizens but remains enforceable against foreigners for citizen-only rights like Article 19. How many of the above statements are correct? Justify each with constitutional reasoning and landmark Supreme Court rulings.',
               },
             ].map((sample) => (
               <button

@@ -104,14 +104,24 @@ export function MistakeNotebookView({
       'Time pressure': 0,
       Guess: 0,
     };
+    const marksLostMap: Record<ErrorTag, number> = {
+      'Conceptual gap': 0,
+      'Silly calculation': 0,
+      'Misread question': 0,
+      'Time pressure': 0,
+      Guess: 0,
+    };
     allMistakes.forEach((m) => {
       const tag = mistakeTags[m.id];
-      if (tag) counts[tag] += 1;
+      if (tag) {
+        counts[tag] += 1;
+        marksLostMap[tag] += m.exam === 'UPSC' ? 2.66 : 5;
+      }
     });
     return ERROR_TAGS.map((tag) => ({
       tag,
       count: counts[tag],
-      marksLost: counts[tag] * 5,
+      marksLost: Number(marksLostMap[tag].toFixed(1)),
       color: ERROR_TAG_COLORS[tag],
     }));
   }, [allMistakes, mistakeTags]);

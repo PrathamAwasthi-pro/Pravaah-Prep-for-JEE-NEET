@@ -166,8 +166,8 @@ app.post('/api/quiz/generate', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: FAST_MODEL,
       system_instruction:
-        'You are an experienced JEE, NEET, and UPSC Civil Services (Prelims/CSAT/Mains) question author and examiner. Create accurate, unambiguous, syllabus-aligned questions. For UPSC, maintain crisp analytical elimination-resistant wording reflecting recent UPSC trends (Polity, Economy, History, Geography, Environment, S&T, Ethics, CSAT, Current Affairs). Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, ≥, μ, λ, Ω) instead of raw LaTeX dollar signs or backslashes so every formula reads cleanly as plain text. Double-check all facts and calculations so the correctIndex (and numericAnswer when numerical) is exact.',
-      input: `${formatPrompt}\nSubject: ${subject}\nTopic: ${topic}\nDifficulty: ${difficulty}${avoidText}\nWrite a crisp step-by-step explanation (under 100 words) ending with the key formula, Article, or NCERT takeaway.`,
+        'You are a tough JEE Advanced, NEET-UG (hard rank-decider), and UPSC Civil Services (Prelims elimination-proof) examiner. Write genuinely CHALLENGING, non-trivial, multi-concept questions with subtle distractors built from real student misconceptions. Avoid textbook one-liners and direct formula plug-ins. For JEE, use multi-step analytical or boundary-condition problems. For NEET, use subtle NCERT line-level exceptions, assertion-reason logic, and mechanism traps. For UPSC, use hard "Consider the following statements... How many of the statements given above are correct?" style (Only one / Only two / All three / None) or tricky constitutional/economic exceptions. Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, ≥, μ, λ, Ω) instead of raw LaTeX dollar signs or backslashes so every formula reads cleanly as plain text. Double-check all facts and calculations so the correctIndex (and numericAnswer when numerical) is exact.',
+      input: `${formatPrompt}\nSubject: ${subject}\nTopic: ${topic}\nDifficulty: ${difficulty} (when "Exam Level", target the hardest rank-deciding tier of ${exam}; even at "Moderate", keep it analytically demanding)${avoidText}\nWrite a crisp step-by-step explanation (under 110 words) highlighting the exact trap eliminated and ending with the key formula, Article, or NCERT takeaway.`,
       store: false,
       generation_config: { thinking_level: 'minimal' },
       response_format: {
@@ -257,7 +257,7 @@ app.post('/api/quiz/chat', async (req, res) => {
   const inputPrompt = transcript
     ? `Previous conversation:\n${transcript}\n\nStudent: ${message}\n\nReply helpfully as the Tutor.`
     : `Student: ${message}`;
-  const systemInstruction = `You are an encouraging, rigorous ${exam} tutor specializing in ${subject} (current topic focus: ${topic || 'General'}). Help students solve doubts step by step, ask Socratic follow-up questions when appropriate, highlight common exam traps (and for UPSC, link static concepts with current affairs, Constitutional Articles, or Mains answer dimensions), and quiz them cleanly when asked. Use clean readable plain text with Unicode math symbols (x², √, θ, Δ, π, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs. Keep answers crisp, well-structured with short paragraphs or numbered steps, and under 220 words unless a full derivation is requested.`;
+  const systemInstruction = `You are a rigorous, high-bar ${exam} tutor specializing in ${subject} (current topic focus: ${topic || 'General'}). Help students solve doubts step by step with analytical depth, push them with Socratic follow-up questions at rank-decider difficulty, and whenever they ask you to quiz, test, or give a practice question, make it genuinely DIFFICULT (multi-concept, subtle edge-case traps, close distractors, JEE Advanced / hard NEET / UPSC "How many statements are correct?" elimination-proof style). For UPSC, link static concepts with current affairs, Constitutional Articles, or Mains dimensions. Use clean readable plain text with Unicode math symbols (x², √, θ, Δ, π, →, ≤, ≥, μ, λ, Ω) instead of LaTeX backslashes or dollar signs. Keep answers crisp, well-structured with short paragraphs or numbered steps, and under 240 words unless a full derivation is requested.`;
 
   let ai: GoogleGenAI;
   try {
@@ -577,7 +577,7 @@ Use clean plain Unicode math notation (e.g., x², √2, π, ΔH, θ, →, ≤, �
 const MockGenerateSchema = z.object({
   exam: ExamEnum,
   subjectScope: z.enum(['All', ...ALL_SUBJECTS]),
-  count: z.number().int().min(3).max(15),
+  count: z.number().int().min(3).max(30),
   difficulty: z.enum(['Foundation', 'Moderate', 'Exam Level']),
   stream: z.boolean().optional(),
 });
@@ -651,8 +651,8 @@ async function generateMockBatch(params: {
   const interaction = await ai.interactions.create({
     model: FAST_MODEL,
     system_instruction:
-      'You are an official JEE, NEET, and UPSC CSE mock test setter. Generate original, accurate single-choice MCQs. For UPSC, include statement-based Prelims GS/CSAT questions. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX. Keep explanations crisp (1–2 sentences) for speed.',
-    input: `Generate exactly ${plan.count} original ${exam} MCQs.\nSubjects in order: ${subjectInstruction}\nDifficulty: ${difficulty}\n${plan.focusHint}\nEach item needs 4 distinct options (no A/B/C/D prefix), zero-based correctIndex (0–3), a short chapter topic, and a brief 1–2 sentence explanation.`,
+      'You are a tough JEE Advanced, hard NEET rank-decider, and UPSC CSE Prelims mock test setter. Generate original, accurate, DIFFICULT single-choice MCQs—never easy recall or trivial 1-step plug-ins. For JEE, use multi-step analytical/multi-concept problems with boundary cases and sign traps. For NEET, use subtle NCERT exceptions, assertion-reason logic, and reaction-mechanism/physiological twists. For UPSC, heavily use elimination-proof multi-statement Prelims items ("Consider the following statements... How many of the statements given above are correct?"). Distractors must be highly plausible misconception traps. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX. Keep explanations crisp (1–2 sentences) highlighting the exact trap.',
+    input: `Generate exactly ${plan.count} original, challenging ${exam} MCQs.\nSubjects in order: ${subjectInstruction}\nDifficulty: ${difficulty} (when "Exam Level", make every question tough rank-decider level)\n${plan.focusHint}\nEach item needs 4 distinct plausible trap options (no A/B/C/D prefix), zero-based correctIndex (0–3), a short chapter topic, and a brief 1–2 sentence explanation verifying the answer and exposing the trap.`,
     store: false,
     generation_config: { thinking_level: 'minimal' },
     response_format: {
@@ -1310,11 +1310,11 @@ app.post('/api/warmup/generate', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: FAST_MODEL,
       system_instruction:
-        'You create quick 5-minute daily warm-up sets for JEE, NEET, and UPSC CSE students. Use clean plain Unicode math notation.',
+        'You create DIFFICULT, rank-deciding daily warm-up sets for serious JEE Advanced, NEET, and UPSC CSE aspirants. Never write easy recall or trivial 1-step questions—every question must test multi-concept reasoning, subtle exceptions, or tricky elimination with plausible trap distractors. Use clean plain Unicode math notation instead of LaTeX.',
       input:
         exam === 'UPSC'
-          ? `Generate exactly 3 quick UPSC Prelims warm-up questions: 2 crisp GS conceptual/statement MCQs (format "mcq") and 1 quick CSAT quant MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 options, correctIndex (0–3), and a short explanation.`
-          : `Generate exactly 3 quick warm-up questions for ${exam}: 2 conceptual MCQs (format "mcq") and 1 short numerical calculation MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 options, correctIndex (0–3), and a short explanation.`,
+          ? `Generate exactly 3 DIFFICULT UPSC Prelims warm-up questions: 2 elimination-proof multi-statement GS MCQs using "Consider the following statements..." and "How many of the statements given above are correct?" (format "mcq") and 1 tough multi-step CSAT quant/number-system MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 plausible trap options, correctIndex (0–3), and a crisp explanation calling out the key trap.`
+          : `Generate exactly 3 DIFFICULT exam-level warm-up questions for ${exam}: 2 challenging multi-concept/exception MCQs (format "mcq", include Assertion-Reason or subtle NCERT trap where fitting) and 1 multi-step tricky numerical calculation MCQ (format "numerical"). ${focusHint} Each item must have subject, topic, format, question, 4 plausible trap options, correctIndex (0–3), and a crisp explanation calling out the key trap.`,
       store: false,
       generation_config: { thinking_level: 'minimal' },
       response_format: {
@@ -1353,12 +1353,338 @@ app.post('/api/warmup/generate', async (req, res) => {
           ? 'Polity'
           : 'Physics',
         topic: String(q.topic || 'Core Revision').slice(0, 100),
-        difficulty: 'Moderate',
+        difficulty: 'Exam Level',
         format: q.format === 'numerical' ? 'numerical' : 'mcq',
         question: String(q.question || '').slice(0, 700),
         options: Array.isArray(q.options) ? q.options.slice(0, 4).map((o) => String(o).slice(0, 240)) : [],
         correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
         explanation: String(q.explanation || '').slice(0, 600),
+      })),
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const MainsPromptSchema = z.object({
+  paper: z.enum(['GS-I', 'GS-II', 'GS-III', 'GS-IV', 'Essay']),
+  wordLimit: z.union([z.literal(150), z.literal(250)]),
+  topicHint: z.string().max(120).optional(),
+});
+
+app.post('/api/mains/prompt', async (req, res) => {
+  const parsed = MainsPromptSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid Mains prompt request.' });
+    return;
+  }
+  const { paper, wordLimit, topicHint } = parsed.data;
+  const marks = wordLimit === 150 ? 10 : 15;
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You are a senior UPSC CSE Mains question setter. Produce authentic, analytical, directive-driven questions (Discuss, Critically Examine, Evaluate, Elucidate, Analyse) matching recent UPSC GS/Essay patterns.',
+      input: `Generate ONE original, challenging UPSC Mains ${paper} question worth ${marks} marks (${wordLimit} words).${topicHint ? ` Focus on: ${topicHint}.` : ''} Return JSON with question, directive, syllabusLink, and 3 crisp hints for key dimensions to cover.`,
+      store: false,
+      generation_config: { thinking_level: 'minimal' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            question: { type: 'string' },
+            directive: { type: 'string' },
+            syllabusLink: { type: 'string' },
+            hints: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['question', 'directive', 'syllabusLink', 'hints'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty Mains prompt from Gemini.' });
+      return;
+    }
+    res.json(JSON.parse(raw));
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const MainsEvaluateSchema = z.object({
+  paper: z.enum(['GS-I', 'GS-II', 'GS-III', 'GS-IV', 'Essay']),
+  wordLimit: z.union([z.literal(150), z.literal(250)]),
+  question: z.string().min(10).max(1500),
+  answer: z.string().min(20).max(5000),
+});
+
+app.post('/api/mains/evaluate', async (req, res) => {
+  const parsed = MainsEvaluateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please write a complete answer (at least 20 characters) before evaluating.' });
+    return;
+  }
+  const { paper, wordLimit, question, answer } = parsed.data;
+  const maxMarks = wordLimit === 150 ? 10 : 15;
+  const actualWords = answer.trim().split(/\s+/).filter(Boolean).length;
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You are a strict, realistic UPSC CSE Mains examiner. Score honestly (typical good answers score 45–65% of max marks, rarely >70%). Penalize missing directives, generic statements, lacking Articles/Committees/Data/Case Studies, or poor word-limit discipline. Return crisp, actionable feedback.',
+      input: `Evaluate this ${paper} answer (${actualWords} words written vs ${wordLimit}-word target, out of ${maxMarks} marks).\nQuestion: ${question}\n\nCandidate Answer:\n${answer}\n\nReturn structured JSON scoring each rubric out of 10 (normalized) plus totalScore out of ${maxMarks}, strengths, missingDimensions, diagramSuggestion, lineImprovements, and a concise modelOutline (intro, 3-4 body points with Articles/facts, conclusion/way forward).`,
+      store: false,
+      generation_config: { thinking_level: 'minimal' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            totalScore: { type: 'number' },
+            rubric: {
+              type: 'object',
+              properties: {
+                introduction: { type: 'integer' },
+                bodyAnalysis: { type: 'integer' },
+                factsAndArticles: { type: 'integer' },
+                structureAndDiagrams: { type: 'integer' },
+                wayForward: { type: 'integer' },
+              },
+              required: ['introduction', 'bodyAnalysis', 'factsAndArticles', 'structureAndDiagrams', 'wayForward'],
+            },
+            strengths: { type: 'array', items: { type: 'string' } },
+            missingDimensions: { type: 'array', items: { type: 'string' } },
+            lineImprovements: { type: 'array', items: { type: 'string' } },
+            diagramSuggestion: { type: 'string' },
+            modelOutline: {
+              type: 'object',
+              properties: {
+                intro: { type: 'string' },
+                bodyPoints: { type: 'array', items: { type: 'string' } },
+                conclusion: { type: 'string' },
+              },
+              required: ['intro', 'bodyPoints', 'conclusion'],
+            },
+          },
+          required: ['totalScore', 'rubric', 'strengths', 'missingDimensions', 'lineImprovements', 'diagramSuggestion', 'modelOutline'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty evaluation from Gemini.' });
+      return;
+    }
+    const data = JSON.parse(raw);
+    res.json({
+      ...data,
+      maxMarks,
+      wordCount: actualWords,
+      totalScore: Math.max(0, Math.min(maxMarks, Number(Number(data.totalScore || 0).toFixed(1)))),
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const CurrentAffairsDigestSchema = z.object({
+  dateKey: z.string().max(20).optional(),
+  focus: z.string().max(120).optional(),
+});
+
+app.post('/api/current-affairs/digest', async (req, res) => {
+  const parsed = CurrentAffairsDigestSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid digest request.' });
+    return;
+  }
+  const dateKey = parsed.data.dateKey || new Date().toISOString().slice(0, 10);
+  const focus = parsed.data.focus?.trim();
+  const upscSubjects = ['Polity', 'History', 'Geography', 'Economy', 'Environment', 'Science & Tech', 'Ethics', 'Current Affairs'];
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You are a senior UPSC CSE current affairs editor creating a high-yield daily GS-mapped digest. Prioritize evergreen constitutional, economic, ecological, science & tech, and foreign-policy themes relevant to UPSC Prelims & Mains (do not fabricate breaking statistics or claim specific live news dates unless timeless/well-established policy mechanisms). For the 5-question quiz, write DIFFICULT elimination-proof UPSC Prelims statement-based MCQs ("Consider the following statements... How many of the statements given above are correct?").',
+      input: `Create a high-yield UPSC Current Affairs & Static-Linkage Study Digest for ${dateKey}${focus ? ` focusing on ${focus}` : ''}.\nProduce:\n1. Exactly 5 concise GS-mapped briefs covering diverse papers (GS-I, GS-II, GS-III, GS-IV). Each brief has: id, title, gsPaper ("GS-I"|"GS-II"|"GS-III"|"GS-IV"), subject (one of: ${upscSubjects.join(', ')}), topic (short relevant chapter theme), summary (2-3 sharp sentences), prelimsFacts (2-3 crisp bullets), mainsAngle (1 crisp analytical sentence).\n2. Exactly 5 DIFFICULT Prelims MCQs testing those exact 5 briefs (each with question, 4 plausible options, correctIndex 0-3, explanation).`,
+      store: false,
+      generation_config: { thinking_level: 'minimal' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            headline: { type: 'string' },
+            briefs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  gsPaper: { type: 'string', enum: ['GS-I', 'GS-II', 'GS-III', 'GS-IV'] },
+                  subject: { type: 'string', enum: upscSubjects },
+                  topic: { type: 'string' },
+                  summary: { type: 'string' },
+                  prelimsFacts: { type: 'array', items: { type: 'string' } },
+                  mainsAngle: { type: 'string' },
+                },
+                required: ['title', 'gsPaper', 'subject', 'topic', 'summary', 'prelimsFacts', 'mainsAngle'],
+              },
+            },
+            quiz: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: { type: 'array', items: { type: 'string' } },
+                  correctIndex: { type: 'integer' },
+                  explanation: { type: 'string' },
+                },
+                required: ['question', 'options', 'correctIndex', 'explanation'],
+              },
+            },
+          },
+          required: ['headline', 'briefs', 'quiz'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty digest received from Gemini.' });
+      return;
+    }
+    const data = JSON.parse(raw);
+    res.json({
+      dateKey,
+      headline: String(data.headline || `Daily GS Digest — ${dateKey}`),
+      briefs: (Array.isArray(data.briefs) ? data.briefs : []).slice(0, 5),
+      quiz: (Array.isArray(data.quiz) ? data.quiz : []).slice(0, 5).map((q: Record<string, unknown>) => ({
+        question: String(q.question || ''),
+        options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [],
+        correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+        explanation: String(q.explanation || ''),
+      })),
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+const ImporterGenerateSchema = z.object({
+  exam: z.enum(ALL_EXAMS),
+  subject: z.enum(ALL_SUBJECTS),
+  topic: z.string().min(1).max(120),
+  text: z.string().max(30000).optional(),
+  pdfBase64: z.string().max(6_500_000).optional(),
+});
+
+app.post('/api/importer/generate', async (req, res) => {
+  const parsed = ImporterGenerateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid notes import payload.' });
+    return;
+  }
+  const { exam, subject, topic, text, pdfBase64 } = parsed.data;
+  if ((!text || text.trim().length < 30) && !pdfBase64) {
+    res.status(400).json({ error: 'Paste at least 30 characters of notes or upload a PDF file.' });
+    return;
+  }
+
+  try {
+    const ai = getGeminiClient();
+    const promptText = `From the provided ${exam} (${subject} — ${topic}) study notes/PDF, generate:
+1. A crisp high-yield summary (3-4 sentences).
+2. Exactly 6 spaced-repetition flashcards (front = tight active-recall question, back = crisp verified answer).
+3. Exactly 5 DIFFICULT exam-level MCQs strictly derived from the material (with tricky close distractors, multi-statement/exception traps where appropriate, 4 options, correctIndex 0-3, and crisp 1-2 sentence explanation).
+Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX.${text ? `\n\nNotes content:\n${text.trim()}` : ''}`;
+
+    const inputPayload = pdfBase64
+      ? [
+          {
+            type: 'document' as const,
+            mime_type: 'application/pdf',
+            data: pdfBase64.replace(/^data:application\/pdf;base64,/, ''),
+          },
+          { type: 'text' as const, text: promptText },
+        ]
+      : promptText;
+
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You convert student coaching PDFs and lecture notes into accurate chapter summaries, active-recall flashcards, and challenging exam-level MCQs. Ground every fact strictly in the supplied material.',
+      input: inputPayload,
+      store: false,
+      generation_config: { thinking_level: pdfBase64 ? 'low' : 'minimal' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            summary: { type: 'string' },
+            flashcards: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  front: { type: 'string' },
+                  back: { type: 'string' },
+                },
+                required: ['front', 'back'],
+              },
+            },
+            quiz: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: { type: 'array', items: { type: 'string' } },
+                  correctIndex: { type: 'integer' },
+                  explanation: { type: 'string' },
+                },
+                required: ['question', 'options', 'correctIndex', 'explanation'],
+              },
+            },
+          },
+          required: ['summary', 'flashcards', 'quiz'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from notes importer.' });
+      return;
+    }
+    const data = JSON.parse(raw);
+    res.json({
+      summary: String(data.summary || ''),
+      flashcards: (Array.isArray(data.flashcards) ? data.flashcards : []).slice(0, 8).map((c: Record<string, unknown>) => ({
+        exam,
+        subject,
+        topic,
+        front: String(c.front || '').slice(0, 350),
+        back: String(c.back || '').slice(0, 650),
+      })),
+      quiz: (Array.isArray(data.quiz) ? data.quiz : []).slice(0, 5).map((q: Record<string, unknown>) => ({
+        question: String(q.question || ''),
+        options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [],
+        correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+        explanation: String(q.explanation || ''),
       })),
     });
   } catch (err) {

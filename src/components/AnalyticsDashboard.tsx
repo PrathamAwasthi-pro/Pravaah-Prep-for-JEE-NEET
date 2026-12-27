@@ -42,7 +42,8 @@ import {
   downloadStudyAnalyticsCsv,
 } from '../lib/analytics';
 import { getSubjectsForTrack, SUBJECT_COLORS, toLocalDateKey, type ExamType, type Subject } from '../lib/curriculum';
-import type { AppView, GeneratedQuestion, MockResult, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
+import { ERROR_TAG_COLORS, ERROR_TAGS, loadMistakeTags } from '../lib/mistakeTags';
+import type { AppView, ErrorTag, GeneratedQuestion, MockResult, QuizAttempt, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
 
 interface AnalyticsDashboardProps {
   profile: UserProfile;
@@ -52,6 +53,8 @@ interface AnalyticsDashboardProps {
   mockResults: MockResult[];
   topicStats: TopicStat[];
   dueFlashcardsCount?: number;
+  syllabusMasteredCount?: number;
+  syllabusTotalCount?: number;
   onNavigate: (view: AppView) => void;
   onPracticeTopic: (exam: ExamType, subject: Subject, topic: string) => void;
   onScheduleQuickRevision: (exam: ExamType, subject: Subject, topic: string, note: string) => Promise<void>;
@@ -69,6 +72,8 @@ export function AnalyticsDashboard({
   mockResults,
   topicStats,
   dueFlashcardsCount = 0,
+  syllabusMasteredCount = 0,
+  syllabusTotalCount = 0,
   onNavigate,
   onPracticeTopic,
   onScheduleQuickRevision,
@@ -332,8 +337,8 @@ export function AnalyticsDashboard({
           </p>
           <p className="text-xs text-[#64748B]">
             {scoreScaleExam === 'UPSC'
-              ? '2 GS Prelims MCQs + 1 CSAT quant drill'
-              : '2 weak-topic MCQs + 1 rapid numerical'}
+              ? 'Hard exam-level: 2 elimination-proof GS MCQs + 1 tough CSAT quant drill'
+              : 'Hard exam-level: 2 multi-concept MCQs + 1 tricky numerical problem'}
             {dueFlashcardsCount > 0 ? ` · ${dueFlashcardsCount} flashcard${dueFlashcardsCount === 1 ? '' : 's'} due today` : ''}
           </p>
         </div>
@@ -379,6 +384,120 @@ export function AnalyticsDashboard({
           </button>
         </div>
       </div>
+
+      {/* Countdown Pacing & Error-Type Cost Strip */}
+      {(() => {
+        const remainingChapters = Math.max(0, syllabusTotalCount - syllabusMasteredCount);
+        const pacingPct =
+          syllabusTotalCount > 0 ? Math.round((syllabusMasteredCount / syllabusTotalCount) * 100) : 0;
+        const requiredPerDay =
+          daysLeft !== null && daysLeft > 0 && remainingChapters > 0
+            ? (remainingChapters / daysLeft).toFixed(1)
+            : null;
+        const pacingStatus =
+          daysLeft === null
+            ? 'Set date'
+            : remainingChapters === 0 && syllabusTotalCount > 0
+            ? 'Complete'
+            : daysLeft > 0 && remainingChapters / daysLeft <= 1.2
+            ? 'On track'
+            : 'Behind pace';
+        const tagMap = loadMistakeTags(profile.uid);
+        const wrongAttempts = attempts.filter((a) => !a.isCorrect);
+        const lostByTag: Record<ErrorTag, number> = {
+          'Conceptual gap': 0,
+          'Silly calculation': 0,
+          'Misread question': 0,
+          'Time pressure': 0,
+          Guess: 0,
+        };
+        wrongAttempts.forEach((a) => {
+          const t = tagMap[a.id];
+          if (t) lostByTag[t] += a.exam === 'UPSC' ? 2.66 : 5;
+        });
+        const topError = ERROR_TAGS.map((tag) => ({
+          tag,
+          lost: Number(lostByTag[tag].toFixed(1)),
+          color: ERROR_TAG_COLORS[tag],
+        })).sort((a, b) => b.lost - a.lost)[0];
+
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
+            <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  Countdown Syllabus Pacing
+                </p>
+                <span
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    pacingStatus === 'On track' || pacingStatus === 'Complete'
+                      ? 'bg-[#F0FDF4] text-[#15803D]'
+                      : pacingStatus === 'Behind pace'
+                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                      : 'bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                >
+                  {pacingStatus}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#1D4ED8] transition-all"
+                  style={{ width: `${Math.min(100, pacingPct)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[#64748B]">
+                <span className="font-mono">
+                  {syllabusMasteredCount}/{syllabusTotalCount} chapters mastered ({pacingPct}%)
+                </span>
+                {requiredPerDay ? (
+                  <span className="font-mono text-[#0F172A] font-medium">
+                    {requiredPerDay} ch/day needed
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('syllabus')}
+                    className="text-[#1D4ED8] font-medium hover:underline cursor-pointer"
+                  >
+                    Open Syllabus →
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-[#B45309]" />
+                  Error-Type Marks Lost
+                </p>
+                {topError && topError.lost > 0 ? (
+                  <p className="text-xs text-[#475569]">
+                    Biggest leak:{' '}
+                    <span className="font-semibold" style={{ color: topError.color }}>
+                      {topError.tag}
+                    </span>{' '}
+                    (<span className="font-mono font-semibold text-[#B91C1C]">−{topError.lost}</span> marks swing)
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#64748B]">
+                    Tag wrong answers in Mistake Notebook ({wrongAttempts.length} untagged wrong) to pinpoint marks lost.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('mistakes')}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#334155] hover:border-[#1D4ED8] hover:text-[#1D4ED8] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Analyze <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 4-column KPI strip */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-white border border-[#E2E8F0] rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">

@@ -70,7 +70,7 @@ export function QuizChatbot({
   const [exam, setExam] = useState<ExamType>('JEE');
   const [subject, setSubject] = useState<Subject>('Physics');
   const [topic, setTopic] = useState<string>(TOPICS_BY_SUBJECT.Physics[0]);
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>('Moderate');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('Exam Level');
   const [questionFormat, setQuestionFormat] = useState<QuestionFormat>('mcq');
 
   // Quiz state

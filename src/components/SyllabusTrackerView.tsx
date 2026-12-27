@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, NotebookText } from 'lucide-react';
 import { ALL_SUBJECTS, getSubjectsForTrack, SUBJECT_COLORS, type ExamTrack, type ExamType, type Subject } from '../lib/curriculum';
 import { CHAPTER_WEIGHTAGE_CATALOG } from '../lib/formulaLibrary';
 import { makeChapterId } from '../lib/workspaceExtensions';
@@ -10,6 +10,7 @@ interface SyllabusTrackerViewProps {
   syllabusRecords: SyllabusProgressRecord[];
   onSetStatus: (subject: Subject, topic: string, status: SyllabusStatus) => Promise<void>;
   onPracticeTopic: (exam: ExamType, subject: Subject, topic: string) => void;
+  onOpenNotes?: (subject: Subject, topic: string) => void;
 }
 
 const WEIGHT_POINTS = { High: 3, Medium: 2, Low: 1 } as const;
@@ -24,6 +25,7 @@ export function SyllabusTrackerView({
   syllabusRecords,
   onSetStatus,
   onPracticeTopic,
+  onOpenNotes,
 }: SyllabusTrackerViewProps) {
   const [examFilter, setExamFilter] = useState<'All' | ExamType>(
     examTrack === 'Both' ? 'All' : examTrack
@@ -263,13 +265,24 @@ export function SyllabusTrackerView({
                       </select>
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onPracticeTopic(drillExam, item.subject, item.topic)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] hover:underline"
-                      >
-                        Drill <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-3">
+                        {onOpenNotes && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenNotes(item.subject, item.topic)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#334155] hover:text-[#1D4ED8] hover:underline cursor-pointer"
+                          >
+                            <NotebookText className="h-3.5 w-3.5" /> Notes
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onPracticeTopic(drillExam, item.subject, item.topic)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] hover:underline cursor-pointer"
+                        >
+                          Drill <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

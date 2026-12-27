@@ -66,7 +66,7 @@ export function MockTestsView({
   const defaultExam: ExamType = getDefaultExamForTrack(examTrack);
   const [exam, setExam] = useState<ExamType>(defaultExam);
   const [subjectScope, setSubjectScope] = useState<string>('All');
-  const [count, setCount] = useState<5 | 10 | 15>(5);
+  const [count, setCount] = useState<5 | 10 | 15 | 20 | 30>(5);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('Exam Level');
   const [minutesLimit, setMinutesLimit] = useState<number>(15);
 
@@ -111,7 +111,7 @@ export function MockTestsView({
     setSubjectScope('All');
   };
 
-  const handleCountChange = (next: 5 | 10 | 15) => {
+  const handleCountChange = (next: 5 | 10 | 15 | 20 | 30) => {
     setCount(next);
     setMinutesLimit(next * 2);
   };
@@ -375,6 +375,9 @@ export function MockTestsView({
       { subject: Subject; correct: number; incorrect: number; skipped: number; timeSec: number; net: number }
     >();
 
+    const markPos = exam === 'UPSC' ? 2 : 4;
+    const markNeg = exam === 'UPSC' ? 0.66 : 1;
+
     questions.forEach((q, idx) => {
       const sel = answers[idx];
       const timeSec = questionTimes[idx] || 0;
@@ -394,22 +397,29 @@ export function MockTestsView({
       } else if (sel === q.correctIndex) {
         correct += 1;
         entry.correct += 1;
-        entry.net += 4;
+        entry.net = Number((entry.net + markPos).toFixed(2));
       } else {
         incorrect += 1;
         entry.incorrect += 1;
-        entry.net -= 1;
+        entry.net = Number((entry.net - markNeg).toFixed(2));
       }
       bySubject.set(q.subject, entry);
     });
 
-    const score = correct * 4 - incorrect;
-    const maxScore = questions.length * 4;
+    const score = Number((correct * markPos - incorrect * markNeg).toFixed(2));
+    const maxScore = questions.length * markPos;
+    const negativeLoss = Number((incorrect * markNeg).toFixed(2));
+    const potentialSwing = Number((incorrect * (markPos + markNeg)).toFixed(2));
     const accuracy = correct + incorrect > 0 ? Math.round((correct / (correct + incorrect)) * 100) : 0;
     const timeWasteSec = questions.reduce(
       (sum, q, idx) =>
         answers[idx] !== null && answers[idx] !== q.correctIndex ? sum + (questionTimes[idx] || 0) : sum,
       0
+    );
+    const maxQTime = Math.max(1, ...questionTimes.slice(0, questions.length));
+    const avgQTime = Math.round(
+      questionTimes.slice(0, questions.length).reduce((s, t) => s + (t || 0), 0) /
+        Math.max(1, questions.length),
     );
     return {
       correct,
@@ -417,13 +427,17 @@ export function MockTestsView({
       unanswered,
       score,
       maxScore,
+      markPos,
+      markNeg,
       accuracy,
-      negativeLoss: incorrect,
-      potentialSwing: incorrect * 5,
+      negativeLoss,
+      potentialSwing,
       timeWasteSec,
+      maxQTime,
+      avgQTime,
       subjectBreakdown: Array.from(bySubject.values()),
     };
-  }, [questions, answers, questionTimes]);
+  }, [questions, answers, questionTimes, exam]);
 
   const currentQuestion = questions[currentIdx];
 
@@ -723,13 +737,13 @@ export function MockTestsView({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E2E8F0] bg-white rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
           <div className="p-4">
-            <p className="text-xs text-[#64748B]">Correct (+4)</p>
+            <p className="text-xs text-[#64748B]">Correct (+{summary.markPos})</p>
             <p className="font-mono text-2xl font-semibold text-[#15803D] mt-1 tabular-nums">
               {summary.correct}
             </p>
           </div>
           <div className="p-4">
-            <p className="text-xs text-[#64748B]">Incorrect (−1)</p>
+            <p className="text-xs text-[#64748B]">Incorrect (−{summary.markNeg})</p>
             <p className="font-mono text-2xl font-semibold text-[#B91C1C] mt-1 tabular-nums">
               {summary.incorrect}
             </p>
@@ -755,7 +769,7 @@ export function MockTestsView({
                 Negative-marking & time-waste analyzer
               </h3>
               <p className="text-xs text-[#64748B]">
-                Marks lost directly to −1 penalties: <span className="font-mono font-semibold text-[#B91C1C]">−{summary.negativeLoss}</span> ·
+                Marks lost directly to −{summary.markNeg} penalties: <span className="font-mono font-semibold text-[#B91C1C]">−{summary.negativeLoss}</span> ·
                 Time spent on wrong attempts: <span className="font-mono font-semibold text-[#0F172A]">{formatClock(summary.timeWasteSec)}</span>
               </p>
             </div>
@@ -768,7 +782,7 @@ export function MockTestsView({
               <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-medium text-[#64748B]">
                 <tr>
                   <th className="px-5 py-2.5">Subject</th>
-                  <th className="px-4 py-2.5 text-right">+4 / −1 / 0</th>
+                  <th className="px-4 py-2.5 text-right">+{summary.markPos} / −{summary.markNeg} / 0</th>
                   <th className="px-4 py-2.5 text-right">Net marks</th>
                   <th className="px-4 py-2.5 text-right">Penalty lost</th>
                   <th className="px-5 py-2.5 text-right">Time spent</th>
@@ -786,7 +800,7 @@ export function MockTestsView({
                       {row.net}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono text-[#B91C1C] tabular-nums">
-                      −{row.incorrect}
+                      −{Number((row.incorrect * summary.markNeg).toFixed(2))}
                     </td>
                     <td className="px-5 py-2.5 text-right font-mono text-[#475569] tabular-nums">
                       {formatClock(row.timeSec)}
@@ -795,6 +809,34 @@ export function MockTestsView({
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="border-t border-[#E2E8F0] px-5 py-4 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#0F172A]">Question-by-Question Time Spent</span>
+              <span className="font-mono text-[#64748B]">Avg {formatClock(summary.avgQTime)} / Q</span>
+            </div>
+            <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+              {questions.map((q, idx) => {
+                const t = questionTimes[idx] || 0;
+                const sel = answers[idx];
+                const isSkipped = sel === null || sel === undefined;
+                const isCorrect = sel === q.correctIndex;
+                const barColor = isSkipped ? '#94A3B8' : isCorrect ? '#16A34A' : '#DC2626';
+                const pct = Math.max(10, Math.round((t / summary.maxQTime) * 100));
+                return (
+                  <div key={idx} className="rounded border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-center space-y-1">
+                    <div className="h-10 flex items-end justify-center">
+                      <div
+                        className="w-3 rounded-t transition-all"
+                        style={{ height: `${pct}%`, backgroundColor: barColor }}
+                      />
+                    </div>
+                    <p className="font-mono text-[10px] font-semibold text-[#0F172A]">Q{idx + 1}</p>
+                    <p className="font-mono text-[10px] text-[#64748B]">{t}s</p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -906,15 +948,17 @@ export function MockTestsView({
             </label>
 
             <label className="space-y-1.5 text-xs font-medium text-[#475569]">
-              <span>Question count</span>
+              <span>Question count ({exam === 'UPSC' ? '+2 / −0.66' : '+4 / −1'})</span>
               <select
                 value={count}
-                onChange={(e) => handleCountChange(Number(e.target.value) as 5 | 10 | 15)}
+                onChange={(e) => handleCountChange(Number(e.target.value) as 5 | 10 | 15 | 20 | 30)}
                 className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
               >
-                <option value={5}>5 questions (Quick check · 20 marks)</option>
-                <option value={10}>10 questions (Sectional · 40 marks)</option>
-                <option value={15}>15 questions (Mini mock · 60 marks)</option>
+                <option value={5}>5 questions ({exam === 'UPSC' ? '10' : '20'} marks · Quick check)</option>
+                <option value={10}>10 questions ({exam === 'UPSC' ? '20' : '40'} marks · Sectional)</option>
+                <option value={15}>15 questions ({exam === 'UPSC' ? '30' : '60'} marks · Mini mock)</option>
+                <option value={20}>20 questions ({exam === 'UPSC' ? '40' : '80'} marks · Paper sprint)</option>
+                <option value={30}>30 questions ({exam === 'UPSC' ? '60' : '120'} marks · Full-pattern block)</option>
               </select>
             </label>
 

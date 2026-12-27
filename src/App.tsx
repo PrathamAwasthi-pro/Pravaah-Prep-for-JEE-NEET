@@ -10,7 +10,10 @@ import {
   CalendarCheck2,
   ClipboardCheck,
   Clock,
+  Compass,
+  FileCheck2,
   FileText,
+  FileUp,
   FlaskConical,
   Headphones,
   History,
@@ -20,6 +23,8 @@ import {
   Menu,
   MessageSquareText,
   Microscope,
+  Newspaper,
+  NotebookText,
   Trophy,
   Users,
   X,
@@ -27,14 +32,19 @@ import {
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AudioRevisionView } from './components/AudioRevisionView';
 import { AuthScreen } from './components/AuthScreen';
+import { ChapterNotesView } from './components/ChapterNotesView';
 import { CollegePredictorView } from './components/CollegePredictorView';
 import { ConceptLabView } from './components/ConceptLabView';
+import { CurrentAffairsDigestView } from './components/CurrentAffairsDigestView';
 import { DoubtSolverView } from './components/DoubtSolverView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormulaLibraryView } from './components/FormulaLibraryView';
+import { MainsEvaluatorView } from './components/MainsEvaluatorView';
+import { MapDiagramDrillsView } from './components/MapDiagramDrillsView';
 import { MistakeNotebookView } from './components/MistakeNotebookView';
 import { MockTestsView } from './components/MockTestsView';
 import { NcertRecallView } from './components/NcertRecallView';
+import { NotesImporterView } from './components/NotesImporterView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PeerLeaderboardView } from './components/PeerLeaderboardView';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -121,6 +131,11 @@ const NAV_SECTIONS: Array<{
       { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
       { id: 'mistakes', label: 'Mistakes & Cards', icon: Layers },
       { id: 'syllabus', label: 'Syllabus Tracker', icon: BookMarked },
+      { id: 'notes', label: 'Chapter Notes', icon: NotebookText },
+      { id: 'notes-importer', label: 'PDF / Notes Importer', icon: FileUp },
+      { id: 'mains-evaluator', label: 'Mains Evaluator', icon: FileCheck2 },
+      { id: 'current-affairs', label: 'Daily Digest', icon: Newspaper },
+      { id: 'map-drills', label: 'Map & Diagram Drills', icon: Compass },
       { id: 'formulas', label: 'Formula Sheets', icon: FileText },
       { id: 'rank-predictor', label: 'Rank Predictor', icon: Award },
     ],
@@ -149,6 +164,11 @@ const VIEW_TITLES: Record<AppView, string> = {
   'weak-topics': 'Weak Topics',
   mistakes: 'Mistake Notebook & Flashcards',
   syllabus: 'Syllabus & Weightage Tracker',
+  notes: 'All Chapter Notes',
+  'notes-importer': 'PDF & Notes Importer',
+  'mains-evaluator': 'UPSC Mains Evaluator',
+  'current-affairs': 'Daily Current Affairs Digest',
+  'map-drills': 'Interactive Map & Diagram Drills',
   formulas: 'Formula & Revision Sheets',
   'study-log': 'Study Log',
   groups: 'Study Groups',
@@ -177,6 +197,7 @@ function AppContent() {
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quizTarget, setQuizTarget] = useState<{ exam: ExamType; subject: Subject; topic: string } | null>(null);
+  const [noteTarget, setNoteTarget] = useState<{ subject: Subject; topic: string } | null>(null);
   const [newTaskTrigger, setNewTaskTrigger] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -423,6 +444,13 @@ function AppContent() {
   }, []);
 
   const handleConsumeQuizTarget = useCallback(() => setQuizTarget(null), []);
+
+  const handleOpenChapterNote = useCallback((subject: Subject, topic: string) => {
+    setNoteTarget({ subject, topic });
+    setActiveView('notes');
+  }, []);
+
+  const handleConsumeNoteTarget = useCallback(() => setNoteTarget(null), []);
 
   const handleToggleTask = async (task: StudyTask) => {
     if (!user) return;
@@ -746,6 +774,16 @@ function AppContent() {
               mockResults={mockResults}
               topicStats={topicStats}
               dueFlashcardsCount={dueFlashcardsCount}
+              syllabusMasteredCount={syllabusRecords.filter((r) => r.status === 'mastered').length}
+              syllabusTotalCount={
+                profile.examTrack === 'UPSC'
+                  ? 73
+                  : profile.examTrack === 'JEE'
+                  ? 31
+                  : profile.examTrack === 'NEET'
+                  ? 32
+                  : 115
+              }
               onNavigate={setActiveView}
               onPracticeTopic={handlePracticeTopic}
               onScheduleQuickRevision={handleScheduleQuickRevision}
@@ -910,7 +948,63 @@ function AppContent() {
                 await refreshWorkspace(user.uid);
               }}
               onPracticeTopic={handlePracticeTopic}
+              onOpenNotes={handleOpenChapterNote}
             />
+          ) : activeView === 'notes' ? (
+            <ChapterNotesView
+              uid={user.uid}
+              examTrack={profile.examTrack}
+              initialTarget={noteTarget}
+              onConsumeTarget={handleConsumeNoteTarget}
+              bookmarkedIds={bookmarkedIds}
+              onToggleBookmark={async (id, nextBookmarked) => {
+                setBookmarkedIds((prev) =>
+                  nextBookmarked
+                    ? Array.from(new Set([...prev, id]))
+                    : prev.filter((item) => item !== id)
+                );
+                await toggleFormulaBookmark(user.uid, id, nextBookmarked);
+              }}
+              onPracticeTopic={handlePracticeTopic}
+              onScheduleRevisionPlan={async (exam, subject, topic) => {
+                const intervals = [1, 3, 7, 21];
+                const now = new Date();
+                const batch = intervals.map((day) => {
+                  const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day);
+                  const dateKey = toLocalDateKey(dt);
+                  return {
+                    title: `Revise ${topic} (Day ${day})`,
+                    exam,
+                    subject,
+                    topic,
+                    plannedDate: dateKey,
+                    durationMinutes: day <= 3 ? 25 : 20,
+                    priority: (day === 1 ? 'High' : 'Medium') as 'High' | 'Medium',
+                    notes: `Spaced repetition reminder (Day ${day} of 1-3-7-21 cycle) for chapter notes.`,
+                  };
+                });
+                await createStudyTasksBatch(user.uid, batch);
+                await refreshWorkspace(user.uid);
+                showToast('Added 1-3-7-21 day revision alerts to Study Planner');
+              }}
+            />
+          ) : activeView === 'notes-importer' ? (
+            <NotesImporterView
+              examTrack={profile.examTrack}
+              onSaveFlashcardsBatch={async (cards) => {
+                for (const card of cards) {
+                  await createFlashcard(user.uid, card);
+                }
+                await refreshWorkspace(user.uid);
+                showToast(`Saved ${cards.length} flashcards from your notes`);
+              }}
+            />
+          ) : activeView === 'mains-evaluator' ? (
+            <MainsEvaluatorView uid={user.uid} />
+          ) : activeView === 'current-affairs' ? (
+            <CurrentAffairsDigestView onOpenNotes={handleOpenChapterNote} />
+          ) : activeView === 'map-drills' ? (
+            <MapDiagramDrillsView />
           ) : activeView === 'formulas' ? (
             <FormulaLibraryView
               examTrack={profile.examTrack}
