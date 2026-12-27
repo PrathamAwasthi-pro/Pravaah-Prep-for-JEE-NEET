@@ -5,6 +5,8 @@ import {
   Clock,
   Flag,
   Loader2,
+  Maximize2,
+  Minimize2,
   Play,
   RotateCcw,
   Timer,
@@ -86,11 +88,30 @@ export function MockTestsView({
   const [questionTimes, setQuestionTimes] = useState<number[]>([]);
   const [shiftMode, setShiftMode] = useState<boolean>(false);
   const [tabSwitches, setTabSwitches] = useState<number>(0);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const startedAtRef = useRef<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const autoSubmittedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial in restricted iframes
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -421,6 +442,30 @@ export function MockTestsView({
       questionTimes.slice(0, questions.length).reduce((s, t) => s + (t || 0), 0) /
         Math.max(1, questions.length),
     );
+    let confCorrect = 0;
+    let confWrong = 0;
+    let guessCorrect = 0;
+    let guessWrong = 0;
+    questions.forEach((q, idx) => {
+      const sel = answers[idx];
+      if (sel === null || sel === undefined) return;
+      const isGuess = marked[idx];
+      if (sel === q.correctIndex) {
+        if (isGuess) guessCorrect += 1;
+        else confCorrect += 1;
+      } else {
+        if (isGuess) guessWrong += 1;
+        else confWrong += 1;
+      }
+    });
+    const guessingRoi = {
+      confidentTotal: confCorrect + confWrong,
+      confidentAcc: confCorrect + confWrong > 0 ? Math.round((confCorrect / (confCorrect + confWrong)) * 100) : 0,
+      confidentNet: Number((confCorrect * markPos - confWrong * markNeg).toFixed(2)),
+      guessTotal: guessCorrect + guessWrong,
+      guessAcc: guessCorrect + guessWrong > 0 ? Math.round((guessCorrect / (guessCorrect + guessWrong)) * 100) : 0,
+      guessNet: Number((guessCorrect * markPos - guessWrong * markNeg).toFixed(2)),
+    };
     return {
       correct,
       incorrect,
@@ -435,9 +480,10 @@ export function MockTestsView({
       timeWasteSec,
       maxQTime,
       avgQTime,
+      guessingRoi,
       subjectBreakdown: Array.from(bySubject.values()),
     };
-  }, [questions, answers, questionTimes, exam]);
+  }, [questions, answers, marked, questionTimes, exam]);
 
   const currentQuestion = questions[currentIdx];
 
@@ -474,6 +520,15 @@ export function MockTestsView({
               <Timer className="h-4 w-4" />
               {formatClock(secondsLeft)}
             </div>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen focus mode'}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen focus mode'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]"
+            >
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
             <button
               type="button"
               disabled={streamingQuestions}
@@ -758,6 +813,33 @@ export function MockTestsView({
             <p className="text-xs text-[#64748B]">Accuracy</p>
             <p className="font-mono text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
               {summary.accuracy}%
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="border border-[#E2E8F0] bg-white rounded-lg p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-[#0F172A]">Confident Attempts (Unmarked)</p>
+              <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+                {summary.guessingRoi.confidentTotal} answered · {summary.guessingRoi.confidentAcc}% accuracy
+              </p>
+            </div>
+            <p className={`font-mono text-lg font-semibold tabular-nums ${summary.guessingRoi.confidentNet >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+              {summary.guessingRoi.confidentNet >= 0 ? '+' : ''}{summary.guessingRoi.confidentNet}
+            </p>
+          </div>
+          <div className="border border-[#E2E8F0] bg-white rounded-lg p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-[#0F172A]">Guessing ROI (Marked for Review)</p>
+              <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+                {summary.guessingRoi.guessTotal > 0
+                  ? `${summary.guessingRoi.guessTotal} guessed · ${summary.guessingRoi.guessAcc}% accuracy`
+                  : 'No marked-for-review answers submitted'}
+              </p>
+            </div>
+            <p className={`font-mono text-lg font-semibold tabular-nums ${summary.guessingRoi.guessNet >= 0 ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'}`}>
+              {summary.guessingRoi.guessNet >= 0 ? '+' : ''}{summary.guessingRoi.guessNet}
             </p>
           </div>
         </div>

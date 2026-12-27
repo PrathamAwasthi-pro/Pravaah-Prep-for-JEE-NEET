@@ -35,6 +35,35 @@ export function saveNoteRevisions(uid: string, map: NoteRevisionMap): void {
   }
 }
 
+export function getDueNoteRevisions(
+  uid: string,
+  todayKey: string
+): Array<{ noteId: string; stage: RevisionStage; nextReviewAt: string }> {
+  const map = loadNoteRevisions(uid);
+  return Object.entries(map)
+    .filter(([, state]) => state && state.nextReviewAt && state.nextReviewAt <= todayKey)
+    .map(([noteId, state]) => ({
+      noteId,
+      stage: state.stage,
+      nextReviewAt: state.nextReviewAt,
+    }));
+}
+
+export function markNoteRevised(uid: string, noteId: string, todayKey: string): NoteRevisionState {
+  const map = loadNoteRevisions(uid);
+  const current = map[noteId];
+  const nextStage = (current ? Math.min(4, current.stage + 1) : 1) as RevisionStage;
+  const interval = REVISION_INTERVALS_DAYS[nextStage];
+  const nextState: NoteRevisionState = {
+    stage: nextStage,
+    lastRevisedAt: todayKey,
+    nextReviewAt: addDaysToDateKey(todayKey, interval),
+  };
+  map[noteId] = nextState;
+  saveNoteRevisions(uid, map);
+  return nextState;
+}
+
 export interface MainsSavedEvaluation {
   id: string;
   createdAt: string;

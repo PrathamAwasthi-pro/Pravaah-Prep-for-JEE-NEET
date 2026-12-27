@@ -27,6 +27,7 @@ import {
   type Subject,
   type TaskPriority,
 } from '../lib/curriculum';
+import { exportStudyScheduleIcs } from '../lib/icsExport';
 import type { GeneratedPlanTask, StudyLog, StudyTask, TopicStat, UserProfile } from '../lib/types';
 
 interface StudyPlannerProps {
@@ -351,48 +352,7 @@ export function StudyPlanner({
   };
 
   const handleExportIcs = () => {
-    const pending = tasks.filter((t) => t.status === 'pending');
-    if (pending.length === 0) return;
-    const esc = (s: string) => s.replace(/[,;\\]/g, '\\$&').replace(/\n/g, '\\n');
-    const lines = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Pravaah Prep//Study Planner//EN',
-      'CALSCALE:GREGORIAN',
-    ];
-    pending.forEach((t, idx) => {
-      const compactDate = t.plannedDate.replace(/-/g, '');
-      const startHour = 9 + (idx % 8);
-      const endTotalMins = startHour * 60 + t.durationMinutes;
-      const endH = Math.min(23, Math.floor(endTotalMins / 60));
-      const endM = endTotalMins % 60;
-      const dtStart = `${compactDate}T${String(startHour).padStart(2, '0')}0000`;
-      const dtEnd = `${compactDate}T${String(endH).padStart(2, '0')}${String(endM).padStart(2, '0')}00`;
-      lines.push(
-        'BEGIN:VEVENT',
-        `UID:${t.id}@pravaahprep.local`,
-        `DTSTART:${dtStart}`,
-        `DTEND:${dtEnd}`,
-        `SUMMARY:${esc(`[${t.exam}] ${t.title}`)}`,
-        `DESCRIPTION:${esc(`${t.subject} - ${t.topic}${t.notes ? ` | ${t.notes}` : ''}`)}`,
-        'BEGIN:VALARM',
-        'TRIGGER:-PT15M',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${esc(`Study block: ${t.title}`)}`,
-        'END:VALARM',
-        'END:VEVENT'
-      );
-    });
-    lines.push('END:VCALENDAR');
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pravaah-study-plan-${today}.ics`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    exportStudyScheduleIcs(tasks, profile.uid);
   };
 
   const handleToggleReminders = async () => {

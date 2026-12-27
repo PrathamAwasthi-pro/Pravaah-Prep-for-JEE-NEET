@@ -8,6 +8,7 @@ import {
   BookMarked,
   BookOpen,
   CalendarCheck2,
+  Camera,
   ClipboardCheck,
   Clock,
   Compass,
@@ -18,26 +19,37 @@ import {
   Headphones,
   History,
   Layers,
+  ListChecks,
   Loader2,
   LogOut,
   Menu,
   MessageSquareText,
+  Mic,
   Microscope,
   Newspaper,
   NotebookText,
+  PenLine,
+  Search,
+  Share2,
   Trophy,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AudioRevisionView } from './components/AudioRevisionView';
 import { AuthScreen } from './components/AuthScreen';
+import { ChallengeRoomsView } from './components/ChallengeRoomsView';
 import { ChapterNotesView } from './components/ChapterNotesView';
 import { CollegePredictorView } from './components/CollegePredictorView';
+import { CommandPalette } from './components/CommandPalette';
 import { ConceptLabView } from './components/ConceptLabView';
 import { CurrentAffairsDigestView } from './components/CurrentAffairsDigestView';
 import { DoubtSolverView } from './components/DoubtSolverView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorScannerView } from './components/ErrorScannerView';
+import { EssayStudioView } from './components/EssayStudioView';
+import { FocusTimerToolbar } from './components/FocusTimerToolbar';
 import { FormulaLibraryView } from './components/FormulaLibraryView';
 import { MainsEvaluatorView } from './components/MainsEvaluatorView';
 import { MapDiagramDrillsView } from './components/MapDiagramDrillsView';
@@ -50,18 +62,31 @@ import { PeerLeaderboardView } from './components/PeerLeaderboardView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { PyqVaultView } from './components/PyqVaultView';
 import { QuizChatbot } from './components/QuizChatbot';
+import { SpeedDrillsView } from './components/SpeedDrillsView';
 import { StudyGroupsView } from './components/StudyGroupsView';
 import { StudyLogView } from './components/StudyLogView';
 import { StudyPlanner } from './components/StudyPlanner';
 import { SyllabusTrackerView } from './components/SyllabusTrackerView';
+import { TodaysQueueView } from './components/TodaysQueueView';
 import { VisualDrillsView } from './components/VisualDrillsView';
+import { VoiceVivaView } from './components/VoiceVivaView';
 import { WeakTopicsView } from './components/WeakTopicsView';
 import {
   buildTopicDiagnostics,
   computePreparationProgressScore,
   computeWeeklyDelta,
 } from './lib/analytics';
-import { toLocalDateKey, type ExamTrack, type ExamType, type Subject } from './lib/curriculum';
+import {
+  getDefaultExamForTrack,
+  SUBJECTS_BY_EXAM,
+  TOPICS_BY_SUBJECT,
+  toLocalDateKey,
+  type ExamTrack,
+  type ExamType,
+  type Subject,
+} from './lib/curriculum';
+import { exportStudyScheduleIcs } from './lib/icsExport';
+import { useFocusTimer } from './lib/useFocusTimer';
 import { auth, googleProvider } from './lib/firebase';
 import {
   buildDisplayLabelForPrivacy,
@@ -113,6 +138,7 @@ const NAV_SECTIONS: Array<{
     title: 'Core',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+      { id: 'todays-queue', label: "Today's Queue", icon: ListChecks },
       { id: 'planner', label: 'Study Planner', icon: CalendarCheck2 },
       { id: 'study-log', label: 'Study Log', icon: Clock },
     ],
@@ -123,17 +149,22 @@ const NAV_SECTIONS: Array<{
       { id: 'doubt-solver', label: 'Doubt Solver', icon: BookOpen },
       { id: 'quiz', label: 'Quiz Chatbot', icon: MessageSquareText },
       { id: 'mock-tests', label: 'Mock Tests', icon: ClipboardCheck },
+      { id: 'speed-drills', label: 'Speed Drills', icon: Zap },
+      { id: 'challenge-rooms', label: 'Challenge Rooms', icon: Share2 },
       { id: 'pyq-vault', label: 'PYQ Vault', icon: History },
       { id: 'ncert-recall', label: 'NCERT Recall', icon: BookCheck },
       { id: 'visual-drills', label: 'Visual Drills', icon: Microscope },
       { id: 'concept-lab', label: 'Concept Lab', icon: FlaskConical },
       { id: 'audio-revision', label: 'Audio Revision', icon: Headphones },
+      { id: 'voice-viva', label: 'Voice Viva / PT', icon: Mic },
       { id: 'weak-topics', label: 'Weak Topics', icon: AlertTriangle },
       { id: 'mistakes', label: 'Mistakes & Cards', icon: Layers },
+      { id: 'error-scanner', label: 'Error Scanner', icon: Camera },
       { id: 'syllabus', label: 'Syllabus Tracker', icon: BookMarked },
       { id: 'notes', label: 'Chapter Notes', icon: NotebookText },
       { id: 'notes-importer', label: 'PDF / Notes Importer', icon: FileUp },
       { id: 'mains-evaluator', label: 'Mains Evaluator', icon: FileCheck2 },
+      { id: 'essay-studio', label: 'Essay & Ethics Studio', icon: PenLine },
       { id: 'current-affairs', label: 'Daily Digest', icon: Newspaper },
       { id: 'map-drills', label: 'Map & Diagram Drills', icon: Compass },
       { id: 'formulas', label: 'Formula Sheets', icon: FileText },
@@ -151,22 +182,28 @@ const NAV_SECTIONS: Array<{
 
 const VIEW_TITLES: Record<AppView, string> = {
   dashboard: 'Analytics Dashboard',
+  'todays-queue': "Today's Revision Queue",
   'doubt-solver': 'AI Doubt Solver',
   quiz: 'Quiz Chatbot',
   'mock-tests': 'Mock Tests',
+  'speed-drills': '3-Minute Speed Drills',
+  'challenge-rooms': 'Peer Challenge Rooms',
   'pyq-vault': 'PYQ Trend & Vault',
   'ncert-recall': 'NCERT Active Recall',
   'visual-drills': 'Visual Drills & Timelines',
   'concept-lab': 'Concept Lab Simulators',
   'audio-revision': 'Audio Revision Podcasts',
+  'voice-viva': 'Voice Viva & Mock Interview',
   'rank-predictor': 'College & Rank Predictor',
   planner: 'Study Planner',
   'weak-topics': 'Weak Topics',
   mistakes: 'Mistake Notebook & Flashcards',
+  'error-scanner': 'Solution & OMR Error Scanner',
   syllabus: 'Syllabus & Weightage Tracker',
   notes: 'All Chapter Notes',
   'notes-importer': 'PDF & Notes Importer',
   'mains-evaluator': 'UPSC Mains Evaluator',
+  'essay-studio': 'UPSC Essay & Ethics Studio',
   'current-affairs': 'Daily Current Affairs Digest',
   'map-drills': 'Interactive Map & Diagram Drills',
   formulas: 'Formula & Revision Sheets',
@@ -200,10 +237,22 @@ function AppContent() {
     return requested && requested in VIEW_TITLES ? requested : 'dashboard';
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [quizTarget, setQuizTarget] = useState<{ exam: ExamType; subject: Subject; topic: string } | null>(null);
   const [noteTarget, setNoteTarget] = useState<{ subject: Subject; topic: string } | null>(null);
   const [newTaskTrigger, setNewTaskTrigger] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -211,6 +260,23 @@ function AppContent() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2800);
   }, []);
+
+  const focusTimer = useFocusTimer(
+    useCallback(
+      (completed, next) => {
+        if (completed === 'focus') {
+          showToast(
+            next === 'long_break'
+              ? 'Focus session complete — enjoy a long break'
+              : 'Focus session complete — short break started'
+          );
+        } else {
+          showToast('Break complete — ready for your next focus block');
+        }
+      },
+      [showToast]
+    )
+  );
 
   const syncBoardIfOptedIn = useCallback(
     async (
@@ -749,11 +815,41 @@ function AppContent() {
             </h1>
           </div>
 
-          <span className="hidden md:block text-xs text-[#64748B] whitespace-nowrap shrink-0">
-            {todayFormatted}
-          </span>
-
-          <div className="shrink-0">{renderPrimaryAction()}</div>
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs text-[#64748B] bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden xl:inline-block font-mono text-[10px] text-[#94A3B8] ml-0.5">⌘K</kbd>
+            </button>
+            <span className="hidden xl:block text-xs text-[#64748B] whitespace-nowrap shrink-0">
+              {todayFormatted}
+            </span>
+            <FocusTimerToolbar
+              timer={focusTimer}
+              onQuickLogFocus={async (hours, cycles) => {
+                if (!user || !profile) return;
+                const exam = getDefaultExamForTrack(profile.examTrack);
+                const subject = SUBJECTS_BY_EXAM[exam][0];
+                const topic = TOPICS_BY_SUBJECT[subject][0];
+                await createStudyLog(user.uid, {
+                  date: toLocalDateKey(),
+                  exam,
+                  subject,
+                  topic,
+                  hours,
+                  notes: `Pomodoro focus session (${cycles} cycle${cycles === 1 ? '' : 's'} today)`,
+                });
+                await refreshWorkspace(user.uid, profile);
+                showToast(`Logged ${hours.toFixed(2)}h focus session`);
+              }}
+            />
+            {renderPrimaryAction()}
+          </div>
         </header>
 
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 print:max-w-none print:px-0 print:py-2">
@@ -954,6 +1050,51 @@ function AppContent() {
               onPracticeTopic={handlePracticeTopic}
               onOpenNotes={handleOpenChapterNote}
             />
+          ) : activeView === 'todays-queue' ? (
+            <TodaysQueueView
+              uid={user.uid}
+              tasks={tasks}
+              flashcards={flashcards}
+              topicStats={topicStats}
+              onToggleTask={async (task) => {
+                await toggleStudyTaskStatus(user.uid, task.id, task.status === 'pending' ? 'completed' : 'pending');
+                await refreshWorkspace(user.uid, profile);
+              }}
+              onReviewFlashcard={async (card, quality) => {
+                const days = quality === 'again' ? 1 : quality === 'good' ? 3 : 7;
+                await reviewFlashcard(user.uid, card, days);
+                await refreshWorkspace(user.uid, profile);
+              }}
+              onPracticeTopic={handlePracticeTopic}
+              onOpenNote={handleOpenChapterNote}
+              onNavigate={setActiveView}
+            />
+          ) : activeView === 'speed-drills' ? (
+            <SpeedDrillsView
+              examTrack={profile.examTrack}
+              onRecordAttempt={async (attempt) => {
+                await recordQuizAttempt(user.uid, attempt);
+                await refreshWorkspace(user.uid, profile);
+              }}
+            />
+          ) : activeView === 'challenge-rooms' ? (
+            <ChallengeRoomsView
+              examTrack={profile.examTrack}
+              displayName={profile.displayName || user.displayName || 'Student'}
+            />
+          ) : activeView === 'voice-viva' ? (
+            <VoiceVivaView examTrack={profile.examTrack} />
+          ) : activeView === 'essay-studio' ? (
+            <EssayStudioView />
+          ) : activeView === 'error-scanner' ? (
+            <ErrorScannerView
+              examTrack={profile.examTrack}
+              onSaveFlashcard={async (card) => {
+                await createFlashcard(user.uid, card);
+                await refreshWorkspace(user.uid, profile);
+                showToast('Saved scanned mistake to Flashcards');
+              }}
+            />
           ) : activeView === 'notes' ? (
             <ChapterNotesView
               uid={user.uid}
@@ -1052,6 +1193,7 @@ function AppContent() {
             <StudyLogView
               profile={profile}
               logs={logs}
+              focusTimer={focusTimer}
               onCreateLog={async (input) => {
                 await createStudyLog(user.uid, input);
                 await refreshWorkspace(user.uid, profile);
@@ -1066,6 +1208,28 @@ function AppContent() {
           )}
         </main>
       </div>
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        views={NAV_SECTIONS.flatMap((s) => s.items.map(({ id, label }) => ({ id, label })))}
+        onNavigate={setActiveView}
+        onOpenNote={handleOpenChapterNote}
+        onToggleTimer={focusTimer.toggleRunning}
+        timerRunning={focusTimer.running}
+        onExportIcs={() => {
+          const { exportedCount } = exportStudyScheduleIcs(tasks, user.uid);
+          showToast(
+            exportedCount > 0
+              ? `Exported ${exportedCount} schedule event(s) to .ics`
+              : 'No pending tasks or due note revisions to export'
+          );
+        }}
+        onEnableNotifications={() => {
+          void focusTimer.toggleNotifications().then((ok) => {
+            showToast(ok ? 'Pomodoro browser alerts enabled' : 'Pomodoro browser alerts disabled');
+          });
+        }}
+      />
       <OfflineIndicator />
     </div>
   );

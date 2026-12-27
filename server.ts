@@ -1700,6 +1700,342 @@ Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead
   }
 });
 
+// ---------------------------------------------------------------------------
+// UPSC Essay & GS-IV Ethics Case-Study Studio
+// ---------------------------------------------------------------------------
+const EssayEvalSchema = z.object({
+  mode: z.enum(['essay', 'case-study']),
+  prompt: z.string().min(5).max(1500),
+  answer: z.string().min(30).max(15000),
+  outline: z.string().max(4000).optional(),
+  stakeholders: z.string().max(2000).optional(),
+});
+
+app.post('/api/essay/evaluate', async (req, res) => {
+  const parsed = EssayEvalSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Write at least 30 characters before evaluating.' });
+    return;
+  }
+  const { mode, prompt, answer, outline, stakeholders } = parsed.data;
+  try {
+    const ai = getGeminiClient();
+    const wordCount = answer.trim().split(/\s+/).filter(Boolean).length;
+    const isEssay = mode === 'essay';
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction: isEssay
+        ? 'You are a strict UPSC CSE Essay examiner (125 marks scale). Score critically on Thesis Clarity, Multi-Dimensional Coverage (PESTLE/historical/ethical/global), Flow & Transitions, Examples/Anecdotes/Quotes, and Balanced Conclusion. Do not flatter weak drafts.'
+        : 'You are a strict UPSC CSE GS-IV Ethics Case-Study examiner (20 marks scale). Score critically on Ethical Dilemma Identification, Stakeholder Mapping, Value Anchoring (Nolan principles, constitutional morality, thinkers), Options Evaluation (merits/demerits), and Actionable Pragmatic Resolution.',
+      input: `${isEssay ? 'Essay Topic' : 'GS-IV Case Study'}: ${prompt}
+Word count: ${wordCount}
+${outline ? `Student Outline:\n${outline}\n` : ''}${stakeholders ? `Stakeholders listed:\n${stakeholders}\n` : ''}
+Student Draft:
+${answer}`,
+      store: false,
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            score: { type: 'number' },
+            maxScore: { type: 'number' },
+            verdict: { type: 'string' },
+            rubric: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  criterion: { type: 'string' },
+                  score: { type: 'number' },
+                  max: { type: 'number' },
+                  note: { type: 'string' },
+                },
+                required: ['criterion', 'score', 'max', 'note'],
+              },
+            },
+            strengths: { type: 'array', items: { type: 'string' } },
+            missingDimensions: { type: 'array', items: { type: 'string' } },
+            upgrades: { type: 'array', items: { type: 'string' } },
+            modelOutline: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['score', 'maxScore', 'verdict', 'rubric', 'strengths', 'missingDimensions', 'upgrades', 'modelOutline'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from essay evaluator.' });
+      return;
+    }
+    res.json(JSON.parse(raw));
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Voice Viva & Mock Interview (UPSC PT & JEE/NEET Oral Check)
+// ---------------------------------------------------------------------------
+const VivaTurnSchema = z.object({
+  exam: ExamEnum,
+  subject: z.string().min(1).max(80),
+  profileNote: z.string().max(500).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['interviewer', 'candidate']),
+        text: z.string().max(2500),
+      })
+    )
+    .max(20),
+  candidateAnswer: z.string().max(2500).optional(),
+});
+
+app.post('/api/viva/turn', async (req, res) => {
+  const parsed = VivaTurnSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid interview turn payload.' });
+    return;
+  }
+  const { exam, subject, profileNote, history, candidateAnswer } = parsed.data;
+  try {
+    const ai = getGeminiClient();
+    const isUpsc = exam === 'UPSC';
+    const isOpening = !candidateAnswer || candidateAnswer.trim().length === 0;
+    const transcript = history
+      .map((m) => `${m.role === 'interviewer' ? 'Panel' : 'Candidate'}: ${m.text}`)
+      .join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction: isUpsc
+        ? 'You are a poised, probing UPSC Civil Services Personality Test (Interview Board) Chairperson. Ask crisp, balanced, analytical questions tied to the candidate’s DAF context, current governance issues, ethics, or policy trade-offs. Probe superficial answers politely with tough follow-ups. Keep spoken questions under 45 words.'
+        : `You are a sharp ${exam} oral viva examiner testing deep ${subject} intuition. Ask conceptual "why/what-if" questions (no long arithmetic) that expose shaky fundamentals or edge-case traps. Keep questions crisp and speakable under 40 words.`,
+      input: isOpening
+        ? `Start the ${isUpsc ? 'UPSC Personality Test mock interview' : `${exam} ${subject} oral viva`}.${
+            profileNote ? `\nCandidate background / DAF focus: ${profileNote}` : ''
+          }\nAsk the opening question now.`
+        : `Transcript so far:\n${transcript}\nCandidate just replied: ${candidateAnswer.trim()}\n${
+            profileNote ? `Candidate context: ${profileNote}\n` : ''
+          }Evaluate the candidate's reply briefly (clarity 1-10, depth 1-10, balance 1-10, 1 crisp coaching tip, 1 model phrase/point) and ask the next sharp follow-up question.`,
+      store: false,
+      generation_config: { thinking_level: 'minimal' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            nextQuestion: { type: 'string' },
+            feedback: {
+              type: 'object',
+              properties: {
+                clarity: { type: 'integer' },
+                depth: { type: 'integer' },
+                balance: { type: 'integer' },
+                tip: { type: 'string' },
+                modelPoint: { type: 'string' },
+              },
+              required: ['clarity', 'depth', 'balance', 'tip', 'modelPoint'],
+            },
+          },
+          required: ['nextQuestion'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from viva examiner.' });
+      return;
+    }
+    const data = JSON.parse(raw);
+    res.json({
+      nextQuestion: String(data.nextQuestion || ''),
+      feedback: isOpening ? null : data.feedback ?? null,
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Timed Speed-Drills & Assertion-Reason Arena
+// ---------------------------------------------------------------------------
+const SpeedDrillSchema = z.object({
+  exam: ExamEnum,
+  mode: z.enum(['assertion-reason', 'quant-speed', 'organic-reagents', 'polity-chronology']),
+});
+
+app.post('/api/speed-drill/generate', async (req, res) => {
+  const parsed = SpeedDrillSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid speed drill request.' });
+    return;
+  }
+  const { exam, mode } = parsed.data;
+  const modePrompt: Record<typeof mode, { subject: string; topic: string; desc: string }> = {
+    'assertion-reason': {
+      subject: exam === 'UPSC' ? 'Polity' : exam === 'NEET' ? 'Biology' : 'Physics',
+      topic: 'Assertion-Reason Traps',
+      desc: 'Generate 6 strict Assertion (A) and Reason (R) questions using the classic 4 options: (0) Both A & R true and R explains A, (1) Both true but R does NOT explain A, (2) A true, R false, (3) A false, R true. Target subtle textbook exceptions.',
+    },
+    'quant-speed': {
+      subject: exam === 'UPSC' ? 'CSAT' : 'Mathematics',
+      topic: 'Speed Calculation Drill',
+      desc: `Generate 6 fast mental-math / shortcut quantitative problems (${exam === 'UPSC' ? 'CSAT ratios, remainders, percentages, TSD' : 'JEE/NEET quick estimation, logs, units, vectors, kinematics'}). Every question must be solvable in under 30 seconds with a clever shortcut.`,
+    },
+    'organic-reagents': {
+      subject: 'Chemistry',
+      topic: 'Organic Reagents & Selectivity',
+      desc: 'Generate 6 sharp reagent-matching / selectivity MCQs (PCC vs KMnO4, Lindlar vs Birch, Aldol vs Cannizzaro, SN1 vs SN2 stereochemistry, Hofmann vs Saytzeff). Target exact regio/stereochemical traps.',
+    },
+    'polity-chronology': {
+      subject: 'Polity',
+      topic: 'Articles, Amendments & Chronology',
+      desc: 'Generate 6 sharp UPSC Prelims speed MCQs testing exact Constitutional Articles, Schedules, landmark SC judgments, Acts (1909/1919/1935), and chronological ordering traps.',
+    },
+  };
+  const cfg = modePrompt[mode];
+  try {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You craft ultra-sharp 30-second speed-drill MCQs for serious JEE, NEET, and UPSC aspirants. Every item must have exactly 4 distinct options (no A/B/C/D prefix), verified correctIndex (0-3), and a 1-sentence explanation revealing the exact shortcut or trap. Use plain Unicode math (x², √, π, Δ, θ, →, ≤, ≥, μ, λ, Ω) instead of LaTeX.',
+      input: `Exam context: ${exam}\n${cfg.desc}\nReturn strictly valid JSON.`,
+      store: false,
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: { type: 'array', items: { type: 'string' } },
+                  correctIndex: { type: 'integer' },
+                  explanation: { type: 'string' },
+                  shortcut: { type: 'string' },
+                },
+                required: ['question', 'options', 'correctIndex', 'explanation', 'shortcut'],
+              },
+            },
+          },
+          required: ['questions'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from speed drill generator.' });
+      return;
+    }
+    const data = JSON.parse(raw);
+    const items = (Array.isArray(data.questions) ? data.questions : []).slice(0, 6).map((q: Record<string, unknown>) => ({
+      exam,
+      subject: cfg.subject,
+      topic: cfg.topic,
+      difficulty: 'Exam Level' as const,
+      question: String(q.question || ''),
+      options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [],
+      correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+      explanation: String(q.explanation || ''),
+      shortcut: String(q.shortcut || ''),
+    }));
+    res.json({ mode, subject: cfg.subject, topic: cfg.topic, questions: items });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Handwritten Solution / OMR Error Scanner
+// ---------------------------------------------------------------------------
+const ErrorScanSchema = z.object({
+  exam: ExamEnum,
+  subject: SubjectEnum,
+  imageBase64: z.string().min(50).max(6_500_000),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
+  note: z.string().max(1000).optional(),
+});
+
+app.post('/api/error-scan/analyze', async (req, res) => {
+  const parsed = ErrorScanSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Upload a valid JPG, PNG, or WebP image of your solution or test sheet.' });
+    return;
+  }
+  const { exam, subject, imageBase64, mimeType, note } = parsed.data;
+  try {
+    const ai = getGeminiClient();
+    const cleaned = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    const interaction = await ai.interactions.create({
+      model: FAST_MODEL,
+      system_instruction:
+        'You are a sharp diagnostic examiner analyzing photos of handwritten solutions, rough work, or marked test/OMR questions for JEE, NEET, and UPSC aspirants. Pinpoint the exact step or misconception where the student went wrong, classify the error tag strictly as one of: "Conceptual gap", "Silly calculation", "Misread question", "Time pressure", or "Guess", provide the corrected step-by-step fix, and generate one tight flashcard front/back to prevent repeating the mistake. Use plain Unicode symbols instead of LaTeX.',
+      input: [
+        { type: 'image' as const, mime_type: mimeType, data: cleaned },
+        {
+          type: 'text' as const,
+          text: `Exam: ${exam}, Subject: ${subject}.${note ? `\nStudent note: ${note}` : ''}\nDiagnose the mistake(s) shown in this image and return strictly valid JSON.`,
+        },
+      ],
+      store: false,
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            extractedQuestion: { type: 'string' },
+            mistakeSummary: { type: 'string' },
+            errorTag: {
+              type: 'string',
+              enum: ['Conceptual gap', 'Silly calculation', 'Misread question', 'Time pressure', 'Guess'],
+            },
+            topic: { type: 'string' },
+            correctedSteps: { type: 'array', items: { type: 'string' } },
+            preventionRule: { type: 'string' },
+            flashcardFront: { type: 'string' },
+            flashcardBack: { type: 'string' },
+          },
+          required: [
+            'extractedQuestion',
+            'mistakeSummary',
+            'errorTag',
+            'topic',
+            'correctedSteps',
+            'preventionRule',
+            'flashcardFront',
+            'flashcardBack',
+          ],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from error scanner.' });
+      return;
+    }
+    res.json(JSON.parse(raw));
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
