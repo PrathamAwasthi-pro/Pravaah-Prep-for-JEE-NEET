@@ -933,8 +933,8 @@ app.post('/api/ncert/generate', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: FAST_MODEL,
       system_instruction:
-        'You create crisp NCERT line-by-line active-recall drills for NEET, JEE, and UPSC CSE (Classes 6–12 Social Science, Polity, History, Geography, Economy, Environment & Science) aspirants. Focus on subtle textbook wording, exceptions, Articles, committees, enzyme/reagent names, exact numbers, and common traps. Use plain Unicode symbols instead of LaTeX.',
-      input: `Generate exactly 6 active-recall items for ${exam} ${subject} — chapter: ${topic}. Mix 3 "true-false" statements (answer MUST be exactly "True" or "False") and 3 "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation and a 1-sentence NCERT trap warning for each item.`,
+        'You create TOUGH, trap-rich NCERT line-by-line active-recall drills for serious JEE Advanced, NEET rank-decider, and UPSC CSE (Classes 6–12 Social Science, Polity, History, Geography, Economy, Environment & Science) aspirants. Target ONLY subtle textbook exceptions, easily confused pairs, exact conditional clauses, Articles/committees, enzyme/reagent specificity, and statement reversals students routinely miss. Never write obvious trivia. Use plain Unicode symbols instead of LaTeX.',
+      input: `Generate exactly 6 challenging active-recall items for ${exam} ${subject} — chapter: ${topic}. Mix 3 tricky "true-false" statements testing subtle reversals/exceptions (answer MUST be exactly "True" or "False") and 3 hard "fill-blank" statements containing "____" (answer MUST be a short 1–4 word exact NCERT term/value). Include a concise explanation and a 1-sentence exam trap warning for each item.`,
       store: false,
       generation_config: { thinking_level: 'minimal' },
       response_format: {
@@ -1165,8 +1165,8 @@ async function generateSinglePyq(params: {
   const interaction = await ai.interactions.create({
     model: FAST_MODEL,
     system_instruction:
-      'You author authentic PYQ-style (Previous Year Question pattern) practice problems reflecting recurring JEE Main, NEET UG, and UPSC CSE Prelims exam trends (2021–2025). Label them as pattern-based (e.g., "2024 Prelims Pattern"). Use plain Unicode math. Keep explanations concise (2–3 sentences).',
-    input: `Generate 1 high-yield PYQ-pattern MCQ for ${exam} ${subject} — chapter: ${topic}. Angle: ${angle}. Include yearTag, concept tested, 4 distinct options (no A/B/C/D prefix), correctIndex (0–3), concise explanation, and a 1-sentence frequencyNote.`,
+      'You author HARD, rank-deciding PYQ-style (Previous Year Question pattern) practice problems reflecting the toughest JEE Advanced / hard JEE Main, NEET UG, and UPSC CSE Prelims questions (2021–2025). Never write easy one-liners. For JEE, use multi-step analytical or boundary-condition reasoning. For NEET, target subtle NCERT exceptions, assertion-reason, or reaction/physiological traps. For UPSC, use elimination-proof multi-statement Prelims items ("Consider the following statements... How many of the statements given above are correct?"). Label them as pattern-based (e.g., "2024 Prelims Pattern"). Use plain Unicode math. Keep explanations crisp (2–3 sentences) highlighting the exact trap.',
+    input: `Generate 1 high-yield, DIFFICULT PYQ-pattern MCQ for ${exam} ${subject} — chapter: ${topic}. Angle: ${angle}. Include yearTag, concept tested, 4 distinct plausible trap options (no A/B/C/D prefix), correctIndex (0–3), concise explanation, and a 1-sentence frequencyNote.`,
     store: false,
     generation_config: { thinking_level: 'minimal' },
     response_format: {
