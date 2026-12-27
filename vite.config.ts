@@ -17,7 +17,9 @@ export default defineConfig(() => {
           id: '/',
           name: 'Pravaah Prep',
           short_name: 'PravaahPrep',
-          description: 'JEE, NEET & UPSC study companion with AI quizzes, doubt solver, study planner, simulators, and offline flashcards.',
+          description: 'JEE, NEET & UPSC study companion with AI quizzes, doubt solver, study planner, simulators, Mains evaluator, and offline flashcards.',
+          lang: 'en',
+          dir: 'ltr',
           start_url: '/',
           scope: '/',
           display: 'standalone',
@@ -45,12 +47,49 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Mock Tests',
+              short_name: 'Mocks',
+              description: 'Launch timed JEE, NEET & UPSC mock exams',
+              url: '/?view=mock-tests',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Chapter Notes',
+              short_name: 'Notes',
+              description: 'Open concise revision notes for all 115 chapters',
+              url: '/?view=notes',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Daily Digest',
+              short_name: 'Digest',
+              description: 'Read today’s UPSC current affairs digest',
+              url: '/?view=current-affairs',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Mains Evaluator',
+              short_name: 'Mains',
+              description: 'Practice timed UPSC Mains answers with rubric feedback',
+              url: '/?view=mains-evaluator',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -73,6 +112,20 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 16,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.(?:png|jpg|jpeg|svg|ico|webp)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'images-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],

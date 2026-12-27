@@ -1,5 +1,22 @@
 import {createRoot} from 'react-dom/client';
+import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      // Periodically check for updated app shells during long study sessions
+      window.setInterval(() => {
+        registration.update().catch(() => {});
+      }, 60 * 60 * 1000);
+    },
+    onRegisterError() {
+      // Silently ignore SW registration errors in restricted preview frames
+    },
+  });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);

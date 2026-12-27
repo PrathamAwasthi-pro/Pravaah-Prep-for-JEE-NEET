@@ -194,7 +194,11 @@ function AppContent() {
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
-  const [activeView, setActiveView] = useState<AppView>('dashboard');
+  const [activeView, setActiveView] = useState<AppView>(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    const requested = new URLSearchParams(window.location.search).get('view') as AppView | null;
+    return requested && requested in VIEW_TITLES ? requested : 'dashboard';
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quizTarget, setQuizTarget] = useState<{ exam: ExamType; subject: Subject; topic: string } | null>(null);
   const [noteTarget, setNoteTarget] = useState<{ subject: Subject; topic: string } | null>(null);

@@ -15,7 +15,7 @@ interface VisualDrillsViewProps {
 
 interface UpscDrillCard {
   id: string;
-  subject: 'Polity' | 'History' | 'Environment';
+  subject: 'Polity' | 'History' | 'Environment' | 'Geography' | 'Economy' | 'Science & Tech' | 'Ethics';
   topic: string;
   tag: string;
   prompt: string;
@@ -113,6 +113,61 @@ const UPSC_DRILLS: UpscDrillCard[] = [
     answer: '4 Schedules (reduced from 6) — Schedule I (highest protection), II (lesser), III (plants), IV (CITES specimens).',
     context: 'The amendment aligned domestic schedules directly with India’s obligations under CITES.',
     trap: 'Separate "vermin" Schedule V was removed; Central Govt notifies vermin directly under Sec. 62.',
+  },
+  {
+    id: 'geo_monsoon_iod',
+    subject: 'Geography',
+    topic: 'Indian Monsoon & Climatic Regions',
+    tag: 'Concept Drill',
+    prompt: 'How do Positive Indian Ocean Dipole (IOD) and El Niño interact during the SW Monsoon?',
+    anchor: 'IOD vs ENSO Coupling',
+    answer: 'Positive IOD warms Western Indian Ocean (near East Africa) and boosts monsoon moisture, partially offsetting El Niño suppression.',
+    context: 'A strong Mascarene High and northward shift of the Somali Jet further strengthen cross-equatorial winds into India.',
+    trap: 'Do NOT equate Positive IOD with El Niño — Positive IOD generally HELPS Indian monsoon rainfall.',
+  },
+  {
+    id: 'geo_rift_rivers',
+    subject: 'Geography',
+    topic: 'Drainage Systems & River Basins',
+    tag: 'Map Anchor',
+    prompt: 'Which major Peninsular rivers flow westward through rift valleys and form estuaries instead of deltas?',
+    anchor: 'Vindhya – Satpura – Ajanta',
+    answer: 'Narmada (between Vindhya & Satpura) and Tapi (south of Satpura). Damodar flows eastward through a rift valley.',
+    context: 'Hard igneous terrain, steep slope, and low sediment load prevent large delta formation on the west coast.',
+    trap: 'Prelims often swaps Damodar as west-flowing — remember Damodar drains eastward into the Hooghly.',
+  },
+  {
+    id: 'eco_laf_corridor',
+    subject: 'Economy',
+    topic: 'Inflation, CPI/WPI & Monetary Policy',
+    tag: 'Policy Drill',
+    prompt: 'Order RBI’s Liquidity Adjustment Facility (LAF) policy rates from LOWEST to HIGHEST.',
+    anchor: 'LAF Interest Corridor',
+    answer: 'SDF Rate (Floor, collateral-free) < Repo Rate (Benchmark) < MSF / Bank Rate (Ceiling, penal).',
+    context: 'Standing Deposit Facility (SDF) replaced Fixed Reverse Repo as the effective floor of the LAF corridor in 2022.',
+    trap: 'SDF requires NO government-security collateral from banks, unlike traditional Reverse Repo.',
+  },
+  {
+    id: 'scitech_orbits',
+    subject: 'Science & Tech',
+    topic: 'Space Missions, ISRO & Orbits',
+    tag: 'Orbit Drill',
+    prompt: 'Why is a polar sun-synchronous orbit (SSO) preferred for Earth observation and remote sensing satellites?',
+    anchor: 'LEO Sun-Synchronous Orbit',
+    answer: 'The satellite passes over any given latitude at the same local solar time daily, keeping shadow angle and lighting constant.',
+    context: 'SSO sits in Low Earth Orbit (~600–800 km) at a slight retrograde inclination (~98°).',
+    trap: 'Communication/TV satellites use Geostationary Orbit (35,786 km, equatorial), NOT SSO.',
+  },
+  {
+    id: 'ethics_nolan',
+    subject: 'Ethics',
+    topic: 'Attitude & Foundational Values',
+    tag: 'GS IV Anchor',
+    prompt: 'Recall all 7 Nolan Committee Principles of Public Life and distinguish Integrity from Honesty.',
+    anchor: 'Seven Principles (1995)',
+    answer: 'Selflessness, Integrity, Objectivity, Accountability, Openness, Honesty, Leadership.',
+    context: 'Honesty is truthfulness in speech/facts; Integrity is consistency between moral values, words, and actions even when unwatched.',
+    trap: 'A person can be legally honest yet lack integrity if they selectively ignore ethical duty for personal gain.',
   },
 ];
 
@@ -316,7 +371,7 @@ export function VisualDrillsView({ examTrack, onSaveAsFlashcard }: VisualDrillsV
         {([
           ['organic', 'Organic Reactions'],
           ['biology', 'Biology Diagrams'],
-          ['upsc', 'UPSC Polity & History'],
+          ['upsc', 'UPSC Core Drills'],
         ] as const).map(([key, label]) => (
           <button
             key={key}
