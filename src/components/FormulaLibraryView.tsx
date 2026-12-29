@@ -1,5 +1,12 @@
-import { useMemo, useState } from 'react';
-import { AlertCircle, Bookmark, BookmarkCheck, Loader2, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Bookmark,
+  BookmarkCheck,
+  Loader2,
+  Pin,
+  Sparkles,
+} from 'lucide-react';
 import {
   ALL_SUBJECTS,
   getDefaultExamForTrack,
@@ -11,15 +18,24 @@ import {
   type Subject,
 } from '../lib/curriculum';
 import { CURATED_FORMULA_SHEETS } from '../lib/formulaLibrary';
+import {
+  loadPinnedEquations,
+  makePinnedEquationId,
+  savePinnedEquations,
+  type PinnedEquation,
+} from '../lib/prepExtensionsStore';
 import type { FormulaSheet } from '../lib/types';
+import { FormulaBookmarkDrawer } from './FormulaBookmarkDrawer';
 
 interface FormulaLibraryViewProps {
+  uid?: string;
   examTrack: ExamTrack;
   bookmarkedIds: string[];
   onToggleBookmark: (sheetId: string, nextBookmarked: boolean) => Promise<void>;
 }
 
 export function FormulaLibraryView({
+  uid = 'local',
   examTrack,
   bookmarkedIds,
   onToggleBookmark,
@@ -27,6 +43,21 @@ export function FormulaLibraryView({
   const [subjectFilter, setSubjectFilter] = useState<'All' | Subject>('All');
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [generatedSheets, setGeneratedSheets] = useState<FormulaSheet[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [highlightedSheetId, setHighlightedSheetId] = useState<string | null>(null);
+  const [pinnedEquations, setPinnedEquations] = useState<PinnedEquation[]>(() =>
+    loadPinnedEquations(uid)
+  );
+  const sheetRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  useEffect(() => {
+    setPinnedEquations(loadPinnedEquations(uid));
+  }, [uid]);
+
+  const pinnedIdSet = useMemo(
+    () => new Set(pinnedEquations.map((eq) => eq.id)),
+    [pinnedEquations]
+  );
 
   const defaultExam = getDefaultExamForTrack(examTrack);
   const [genExam, setGenExam] = useState<ExamType>(defaultExam);
@@ -41,6 +72,11 @@ export function FormulaLibraryView({
     [generatedSheets]
   );
 
+  const bookmarkedSheets = useMemo(
+    () => allSheets.filter((s) => bookmarkedIds.includes(s.id)),
+    [allSheets, bookmarkedIds]
+  );
+
   const filtered = useMemo(() => {
     return allSheets.filter((s) => {
       if (subjectFilter !== 'All' && s.subject !== subjectFilter) return false;
@@ -48,6 +84,58 @@ export function FormulaLibraryView({
       return true;
     });
   }, [allSheets, subjectFilter, bookmarkedOnly, bookmarkedIds]);
+
+  const updatePinned = (next: PinnedEquation[]) => {
+    setPinnedEquations(next);
+    savePinnedEquations(uid, next);
+  };
+
+  const handleTogglePinEquation = (
+    sheet: FormulaSheet,
+    entry: { label: string; formula: string; note: string }
+  ) => {
+    const id = makePinnedEquationId(sheet.id, entry.label, entry.formula);
+    if (pinnedIdSet.has(id)) {
+      updatePinned(pinnedEquations.filter((item) => item.id !== id));
+    } else {
+      const nextItem: PinnedEquation = {
+        id,
+        sheetId: sheet.id,
+        subject: sheet.subject,
+        topic: sheet.topic,
+        exam: sheet.exam,
+        label: entry.label,
+        formula: entry.formula,
+        note: entry.note,
+        pinnedAt: Date.now(),
+      };
+      updatePinned([nextItem, ...pinnedEquations]);
+    }
+  };
+
+  const handleUnpinEquation = (id: string) => {
+    updatePinned(pinnedEquations.filter((item) => item.id !== id));
+  };
+
+  const handleClearAllEquations = () => {
+    updatePinned([]);
+  };
+
+  const handleJumpToSheet = (sheetId: string) => {
+    setDrawerOpen(false);
+    setSubjectFilter('All');
+    setBookmarkedOnly(false);
+    setHighlightedSheetId(sheetId);
+    window.setTimeout(() => {
+      const el = sheetRefs.current[sheetId];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    window.setTimeout(() => {
+      setHighlightedSheetId((prev) => (prev === sheetId ? null : prev));
+    }, 2200);
+  };
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +161,7 @@ export function FormulaLibraryView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-16">
       <form
         onSubmit={handleGenerate}
         className="border border-[#E2E8F0] bg-white rounded-lg p-5 space-y-4"
@@ -152,7 +240,7 @@ export function FormulaLibraryView({
       </form>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value as 'All' | Subject)}
@@ -175,7 +263,22 @@ export function FormulaLibraryView({
           </label>
         </div>
 
-        <span className="font-mono text-xs text-[#64748B] tabular-nums">{filtered.length} sheets</span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs text-[#64748B] tabular-nums">
+            {filtered.length} sheets
+          </span>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] transition-colors"
+          >
+            <Pin className="h-3.5 w-3.5" />
+            Pinned drawer
+            <span className="ml-0.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1D4ED8] tabular-nums">
+              {pinnedEquations.length}
+            </span>
+          </button>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -186,8 +289,19 @@ export function FormulaLibraryView({
         <div className="grid gap-5 md:grid-cols-2">
           {filtered.map((sheet) => {
             const isBookmarked = bookmarkedIds.includes(sheet.id);
+            const isHighlighted = highlightedSheetId === sheet.id;
             return (
-              <article key={sheet.id} className="border border-[#E2E8F0] bg-white rounded-lg p-5 flex flex-col gap-4">
+              <article
+                key={sheet.id}
+                ref={(el) => {
+                  sheetRefs.current[sheet.id] = el;
+                }}
+                className={`border bg-white rounded-lg p-5 flex flex-col gap-4 transition-all ${
+                  isHighlighted
+                    ? 'border-[#1D4ED8] ring-2 ring-[#BFDBFE]'
+                    : 'border-[#E2E8F0]'
+                }`}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
@@ -211,27 +325,76 @@ export function FormulaLibraryView({
                         : 'text-[#64748B] hover:bg-[#F8FAFC]'
                     }`}
                     title={isBookmarked ? 'Remove bookmark' : 'Bookmark sheet'}
+                    aria-label={isBookmarked ? 'Remove sheet bookmark' : 'Bookmark sheet'}
                   >
                     {isBookmarked ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
                   </button>
                 </div>
 
                 <div className="divide-y divide-[#E2E8F0] border-t border-[#E2E8F0]">
-                  {sheet.entries.map((entry, idx) => (
-                    <div key={idx} className="py-2.5 space-y-1">
-                      <p className="text-xs font-medium text-[#334155]">{entry.label}</p>
-                      <p className="font-mono text-sm font-semibold text-[#0F172A] break-words">
-                        {entry.formula}
-                      </p>
-                      <p className="text-xs text-[#64748B]">{entry.note}</p>
-                    </div>
-                  ))}
+                  {sheet.entries.map((entry, idx) => {
+                    const eqId = makePinnedEquationId(sheet.id, entry.label, entry.formula);
+                    const isPinned = pinnedIdSet.has(eqId);
+                    return (
+                      <div key={idx} className="group py-2.5 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-xs font-medium text-[#334155]">{entry.label}</p>
+                          <p className="font-mono text-sm font-semibold text-[#0F172A] break-words">
+                            {entry.formula}
+                          </p>
+                          <p className="text-xs text-[#64748B]">{entry.note}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePinEquation(sheet, entry)}
+                          className={`mt-0.5 shrink-0 rounded-md p-1.5 transition-colors ${
+                            isPinned
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : 'text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#1D4ED8]'
+                          }`}
+                          title={isPinned ? 'Unpin equation' : 'Pin equation for quick revision'}
+                          aria-label={isPinned ? 'Unpin equation' : 'Pin equation'}
+                          aria-pressed={isPinned}
+                        >
+                          <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </article>
             );
           })}
         </div>
       )}
+
+      {/* Floating quick-access button while scrolling */}
+      {!drawerOpen && (
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-lg border border-[#1D4ED8] bg-[#1D4ED8] px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-[#1E40AF] transition-colors"
+          aria-label="Open pinned formulas drawer"
+        >
+          <Pin className="h-4 w-4" />
+          <span>Pinned</span>
+          <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+            {pinnedEquations.length}
+          </span>
+        </button>
+      )}
+
+      <FormulaBookmarkDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        pinnedEquations={pinnedEquations}
+        bookmarkedSheets={bookmarkedSheets}
+        onUnpinEquation={handleUnpinEquation}
+        onClearAllEquations={handleClearAllEquations}
+        onToggleSheetBookmark={onToggleBookmark}
+        onJumpToSheet={handleJumpToSheet}
+      />
     </div>
   );
 }
+

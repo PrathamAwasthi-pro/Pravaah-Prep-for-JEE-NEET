@@ -1195,6 +1195,7 @@ function AppContent() {
             <MapDiagramDrillsView />
           ) : activeView === 'formulas' ? (
             <FormulaLibraryView
+              uid={user.uid}
               examTrack={profile.examTrack}
               bookmarkedIds={bookmarkedIds}
               onToggleBookmark={async (sheetId, nextBookmarked) => {

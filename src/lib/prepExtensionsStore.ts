@@ -1,4 +1,4 @@
-import type { Subject } from './curriculum';
+import type { ExamTrack, Subject } from './curriculum';
 
 export type RevisionStage = 0 | 1 | 2 | 3 | 4;
 // Stages represent next interval in days: 1 -> 3 -> 7 -> 21 -> Mastered (21d cycle)
@@ -145,3 +145,39 @@ export function saveCustomExamDate(uid: string, dateKey: string): void {
     // ignore
   }
 }
+
+export interface PinnedEquation {
+  id: string;
+  sheetId: string;
+  subject: Subject;
+  topic: string;
+  exam: ExamTrack;
+  label: string;
+  formula: string;
+  note: string;
+  pinnedAt: number;
+}
+
+export function makePinnedEquationId(sheetId: string, label: string, formula: string): string {
+  return `${sheetId}::${label.trim().toLowerCase()}::${formula.trim().slice(0, 48)}`;
+}
+
+export function loadPinnedEquations(uid: string): PinnedEquation[] {
+  try {
+    const raw = localStorage.getItem(`pravaah_pinned_equations_${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PinnedEquation[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePinnedEquations(uid: string, items: PinnedEquation[]): void {
+  try {
+    localStorage.setItem(`pravaah_pinned_equations_${uid}`, JSON.stringify(items.slice(0, 120)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
