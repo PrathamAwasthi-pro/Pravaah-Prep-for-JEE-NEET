@@ -26,11 +26,13 @@ import {
   MessageSquareText,
   Mic,
   Microscope,
+  Moon,
   Newspaper,
   NotebookText,
   PenLine,
   Search,
   Share2,
+  Sun,
   Trophy,
   Users,
   X,
@@ -87,6 +89,7 @@ import {
 } from './lib/curriculum';
 import { exportStudyScheduleIcs } from './lib/icsExport';
 import { useFocusTimer } from './lib/useFocusTimer';
+import { useTheme } from './lib/useTheme';
 import { auth, googleProvider } from './lib/firebase';
 import {
   buildDisplayLabelForPrivacy,
@@ -214,6 +217,7 @@ const VIEW_TITLES: Record<AppView, string> = {
 
 function AppContent() {
   const [authReady, setAuthReady] = useState(false);
+  const { isDark, toggleTheme } = useTheme();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -573,7 +577,15 @@ function AppContent() {
   }
 
   if (!user) {
-    return <AuthScreen onSignIn={handleSignIn} error={authError} loading={authLoading} />;
+    return (
+      <AuthScreen
+        onSignIn={handleSignIn}
+        error={authError}
+        loading={authLoading}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   const todayFormatted = new Date().toLocaleDateString('en-US', {
@@ -771,6 +783,28 @@ function AppContent() {
         <PWAInstallButton />
         <button
           type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            {isDark ? <Sun className="w-3.5 h-3.5 text-[#FBBF24]" /> : <Moon className="w-3.5 h-3.5" />}
+            {isDark ? 'Light mode' : 'Dark mode'}
+          </span>
+          <span
+            className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+              isDark ? 'bg-[#3B82F6]' : 'bg-[#CBD5E1]'
+            }`}
+          >
+            <span
+              className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                isDark ? 'translate-x-3.5' : 'translate-x-0.5'
+              }`}
+            />
+          </span>
+        </button>
+        <button
+          type="button"
           onClick={handleSignOut}
           className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg transition-colors"
         >
@@ -825,6 +859,15 @@ function AppContent() {
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Search</span>
               <kbd className="hidden xl:inline-block font-mono text-[10px] text-[#94A3B8] ml-0.5">⌘K</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex items-center justify-center w-8 h-8 text-[#475569] bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg transition-colors shrink-0"
+            >
+              {isDark ? <Sun className="w-3.5 h-3.5 text-[#FBBF24]" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
             <span className="hidden xl:block text-xs text-[#64748B] whitespace-nowrap shrink-0">
               {todayFormatted}
@@ -1229,6 +1272,8 @@ function AppContent() {
             showToast(ok ? 'Pomodoro browser alerts enabled' : 'Pomodoro browser alerts disabled');
           });
         }}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
       />
       <OfflineIndicator />
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, NotebookText, Search, Timer, Zap } from 'lucide-react';
+import { Calendar, Moon, NotebookText, Search, Sun, Timer, Zap } from 'lucide-react';
 import { ALL_CHAPTER_NOTES } from '../lib/chapterNotes';
 import type { Subject } from '../lib/curriculum';
 import type { AppView } from '../lib/types';
@@ -14,6 +14,8 @@ interface CommandPaletteProps {
   timerRunning: boolean;
   onExportIcs: () => void;
   onEnableNotifications: () => void;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 interface PaletteItem {
@@ -21,7 +23,7 @@ interface PaletteItem {
   group: 'Quick Actions' | 'Views' | 'Chapter Notes (115)';
   label: string;
   subtitle?: string;
-  icon: 'action' | 'view' | 'note' | 'calendar' | 'timer';
+  icon: 'action' | 'view' | 'note' | 'calendar' | 'timer' | 'theme';
   onSelect: () => void;
 }
 
@@ -35,6 +37,8 @@ export function CommandPalette({
   timerRunning,
   onExportIcs,
   onEnableNotifications,
+  isDark = false,
+  onToggleTheme,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -74,6 +78,18 @@ export function CommandPalette({
         icon: 'action',
         onSelect: onEnableNotifications,
       },
+      ...(onToggleTheme
+        ? [
+            {
+              id: 'act-theme',
+              group: 'Quick Actions' as const,
+              label: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+              subtitle: isDark ? 'Bright daylight reading theme' : 'Low-glare theme for late-night study',
+              icon: 'theme' as const,
+              onSelect: onToggleTheme,
+            },
+          ]
+        : []),
     ];
 
     const viewItems: PaletteItem[] = views.map((v) => ({
@@ -95,7 +111,7 @@ export function CommandPalette({
     }));
 
     return [...actions, ...viewItems, ...noteItems];
-  }, [views, onNavigate, onOpenNote, onToggleTimer, timerRunning, onExportIcs, onEnableNotifications]);
+  }, [views, onNavigate, onOpenNote, onToggleTimer, timerRunning, onExportIcs, onEnableNotifications, isDark, onToggleTheme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -142,6 +158,13 @@ export function CommandPalette({
   const renderIcon = (icon: PaletteItem['icon']) => {
     if (icon === 'timer') return <Timer className="w-4 h-4 text-[#1D4ED8] shrink-0" />;
     if (icon === 'calendar') return <Calendar className="w-4 h-4 text-[#0F766E] shrink-0" />;
+    if (icon === 'theme') {
+      return isDark ? (
+        <Sun className="w-4 h-4 text-[#FBBF24] shrink-0" />
+      ) : (
+        <Moon className="w-4 h-4 text-[#64748B] shrink-0" />
+      );
+    }
     if (icon === 'note') return <NotebookText className="w-4 h-4 text-[#64748B] shrink-0" />;
     return <Zap className="w-4 h-4 text-[#64748B] shrink-0" />;
   };
